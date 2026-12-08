@@ -29,9 +29,7 @@ jobs:
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       - run: uv run mypy
-      - name: Test
-        if: hashFiles('backend/tests/**') != ''
-        run: uv run pytest
+      - run: uv run pytest
 
   frontend:
     runs-on: ubuntu-latest
