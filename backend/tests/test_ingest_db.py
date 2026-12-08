@@ -61,6 +61,7 @@ def test_ingesting_twice_adds_no_duplicates(engine: Engine) -> None:
             select(Fact.value_inr).where(
                 Fact.metric == "revenue_from_operations",
                 Fact.period_start == date(2026, 4, 1),
+                Fact.basis == "consolidated",
             )
         ).all()
         assert revenue == [Decimal("8196860000")]
@@ -73,7 +74,7 @@ def test_newer_filing_marks_older_as_revised(engine: Engine) -> None:
     with Session(engine) as session:
         documents = session.scalars(
             select(Document)
-            .where(Document.kind == "integrated-filing")
+            .where(Document.basis == "consolidated")
             .order_by(Document.filed_at)
         ).all()
         assert [document.revised for document in documents] == [True, False]
