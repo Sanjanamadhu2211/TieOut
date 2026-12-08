@@ -12,6 +12,8 @@ RUN uv sync --locked --no-dev --no-install-project
 COPY api ./api
 COPY db ./db
 COPY ingest ./ingest
+COPY llm ./llm
+COPY retrieval ./retrieval
 COPY alembic.ini ./
 RUN uv sync --locked --no-dev
 
