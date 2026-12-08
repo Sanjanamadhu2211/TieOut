@@ -1,0 +1,30 @@
+name: Eval
+
+on:
+  pull_request:
+    branches: [dev, main]
+
+permissions:
+  contents: read
+
+jobs:
+  benchmarks:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - name: Validate benchmark files
+        run: |
+          files=$(find evals/data -type f -name '*.json' 2>/dev/null)
+          if [ -z "$files" ]; then
+            echo "No benchmark files to validate"
+            exit 0
+          fi
+          uv sync --locked
+          uv run python -m evals.schema $files
