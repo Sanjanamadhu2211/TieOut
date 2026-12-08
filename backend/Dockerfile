@@ -10,6 +10,9 @@ COPY pyproject.toml uv.lock ./
 RUN uv sync --locked --no-dev --no-install-project
 
 COPY api ./api
+COPY db ./db
+COPY ingest ./ingest
+COPY alembic.ini ./
 RUN uv sync --locked --no-dev
 
 FROM python:3.12-slim
@@ -20,7 +23,7 @@ WORKDIR /app
 
 COPY --from=builder --chown=app:app /app /app
 
-ENV PATH="/app/.venv/bin:$PATH"
+ENV PATH="/app/.venv/bin:$PATH" FASTEMBED_CACHE_PATH="/home/app/.cache/fastembed"
 
 USER app
 
