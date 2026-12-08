@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xbrli:xbrl xmlns:xbrli="http://www.xbrl.org/2003/instance"
+  xmlns:link="http://www.xbrl.org/2003/linkbase"
+  xmlns:xlink="http://www.w3.org/1999/xlink"
+  xmlns:xbrldi="http://xbrl.org/2006/xbrldi"
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xmlns:iso4217="http://www.xbrl.org/2003/iso4217"
+  xmlns:in-capmkt="http://www.sebi.gov.in/xbrl/2026-01-31/in-capmkt">
+  <link:schemaRef xlink:type="simple" xlink:href="in-capmkt-ent-2026-01-31.xsd"/>
+  <xbrli:context id="OneD">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://www.sebi.gov.in/in-capmkt/ScripCode">500209</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:startDate>2026-04-01</xbrli:startDate>
+      <xbrli:endDate>2026-06-30</xbrli:endDate>
+    </xbrli:period>
+  </xbrli:context>
+  <xbrli:context id="OneDPrior">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://www.sebi.gov.in/in-capmkt/ScripCode">500209</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:startDate>2025-04-01</xbrli:startDate>
+      <xbrli:endDate>2025-06-30</xbrli:endDate>
+    </xbrli:period>
+  </xbrli:context>
+  <xbrli:context id="AsAt">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://www.sebi.gov.in/in-capmkt/ScripCode">500209</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:instant>2026-06-30</xbrli:instant>
+    </xbrli:period>
+  </xbrli:context>
+  <xbrli:context id="OneExpenses1D">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://www.sebi.gov.in/in-capmkt/ScripCode">500209</xbrli:identifier>
+      <xbrli:segment>
+        <xbrldi:explicitMember dimension="in-capmkt:ExpensesByNatureAxis">in-capmkt:EmployeeBenefitsExpenseMember</xbrldi:explicitMember>
+      </xbrli:segment>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:startDate>2026-04-01</xbrli:startDate>
+      <xbrli:endDate>2026-06-30</xbrli:endDate>
+    </xbrli:period>
+  </xbrli:context>
+  <xbrli:context id="AuditorOneD">
+    <xbrli:entity>
+      <xbrli:identifier scheme="http://www.sebi.gov.in/in-capmkt/ScripCode">500209</xbrli:identifier>
+    </xbrli:entity>
+    <xbrli:period>
+      <xbrli:startDate>2026-04-01</xbrli:startDate>
+      <xbrli:endDate>2026-06-30</xbrli:endDate>
+    </xbrli:period>
+    <xbrli:scenario>
+      <xbrldi:explicitMember dimension="in-capmkt:AuditorAxis">in-capmkt:AuditorMember</xbrldi:explicitMember>
+    </xbrli:scenario>
+  </xbrli:context>
+  <xbrli:unit id="INR">
+    <xbrli:measure>iso4217:INR</xbrli:measure>
+  </xbrli:unit>
+  <xbrli:unit id="INRPerShare">
+    <xbrli:divide>
+      <xbrli:unitNumerator><xbrli:measure>iso4217:INR</xbrli:measure></xbrli:unitNumerator>
+      <xbrli:unitDenominator><xbrli:measure>xbrli:shares</xbrli:measure></xbrli:unitDenominator>
+    </xbrli:divide>
+  </xbrli:unit>
+  <in-capmkt:NatureOfReportStandaloneConsolidated contextRef="OneD">Consolidated</in-capmkt:NatureOfReportStandaloneConsolidated>
+  <in-capmkt:NameOfCompany contextRef="OneD">Example Infotech Ltd</in-capmkt:NameOfCompany>
+  <in-capmkt:RevenueFromOperations contextRef="OneD" unitRef="INR" decimals="-4">8196860000</in-capmkt:RevenueFromOperations>
+  <in-capmkt:RevenueFromOperations contextRef="OneDPrior" unitRef="INR" decimals="-4">7650120000</in-capmkt:RevenueFromOperations>
+  <in-capmkt:RevenueFromOperations contextRef="OneExpenses1D" unitRef="INR" decimals="-4">999990000</in-capmkt:RevenueFromOperations>
+  <in-capmkt:Income contextRef="OneD" unitRef="INR" decimals="-4">n.a.</in-capmkt:Income>
+  <in-capmkt:OtherIncome contextRef="OneD" unitRef="INR" decimals="-4" xsi:nil="true"/>
+  <in-capmkt:ProfitLossBeforeTax contextRef="OneD" unitRef="INR" decimals="-4">1121000000</in-capmkt:ProfitLossBeforeTax>
+  <in-capmkt:ProfitLossForPeriod contextRef="OneD" unitRef="INR" decimals="-4">853230000</in-capmkt:ProfitLossForPeriod>
+  <in-capmkt:ProfitLossForPeriodFromContinuingOperations contextRef="OneD" unitRef="INR" decimals="-4">853230000</in-capmkt:ProfitLossForPeriodFromContinuingOperations>
+  <in-capmkt:BasicEarningsLossPerShareFromContinuingAndDiscontinuedOperations contextRef="OneD" unitRef="INRPerShare" decimals="INF">14.98</in-capmkt:BasicEarningsLossPerShareFromContinuingAndDiscontinuedOperations>
+  <in-capmkt:DilutedEarningsLossPerShareFromContinuingAndDiscontinuedOperations contextRef="OneD" unitRef="INRPerShare" decimals="INF">14.90</in-capmkt:DilutedEarningsLossPerShareFromContinuingAndDiscontinuedOperations>
+  <in-capmkt:BasicEarningsLossPerShareFromContinuingOperations contextRef="OneD" unitRef="INRPerShare" decimals="INF">14.98</in-capmkt:BasicEarningsLossPerShareFromContinuingOperations>
+  <in-capmkt:NetCashFlowsFromUsedInOperatingActivities contextRef="OneD" unitRef="INR" decimals="-4">-35000000</in-capmkt:NetCashFlowsFromUsedInOperatingActivities>
+  <in-capmkt:Assets contextRef="AsAt" unitRef="INR" decimals="-4">2100000000000</in-capmkt:Assets>
+  <in-capmkt:Equity contextRef="AsAt" unitRef="INR" decimals="-4">1245670000000</in-capmkt:Equity>
+  <in-capmkt:RevenueFromOperations contextRef="AuditorOneD" unitRef="INR" decimals="-4">1000</in-capmkt:RevenueFromOperations>
+  <in-capmkt:SomeCompanySpecificLine contextRef="OneD" unitRef="INR" decimals="-4">5000000</in-capmkt:SomeCompanySpecificLine>
+</xbrli:xbrl>
