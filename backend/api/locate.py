@@ -107,15 +107,9 @@ def _find(path: Path, candidates: list[str]) -> tuple[int, list[float]] | None:
             return None
         for candidate in candidates:
             for number, page in enumerate(doc.pages(), start=1):
-                rects = page.search_for(candidate)
-                if rects:
-                    rect = rects[0]
-                    return number, [
-                        float(rect.x0),
-                        float(rect.y0),
-                        float(rect.x1),
-                        float(rect.y1),
-                    ]
+                for x0, y0, x1, y1, word, *_ in page.get_text("words"):
+                    if word == candidate:
+                        return number, [float(x0), float(y0), float(x1), float(y1)]
     return None
 
 

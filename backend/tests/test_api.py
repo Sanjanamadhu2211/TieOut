@@ -638,6 +638,16 @@ def test_locate_skips_tiny_numbers_revised_wrong_kind_and_missing_files(
     assert found["source"] == "tcs/good.pdf"
 
 
+def test_locate_ignores_a_figure_inside_a_longer_number(tmp_path: Path) -> None:
+    source = "tcs/results-2026-03-31.pdf"
+    write_pdf(tmp_path / source, ["Revenue 1,819.69 crore"])
+    fact = make_fact()
+    fact.value_inr = Decimal("8196860000")
+    session = FakeSession(fact=fact, documents=[make_document(source)])
+    found = locate(cast(Session, session), tmp_path, fact_evidence("8196860000"))
+    assert found is None
+
+
 def test_locate_returns_none_without_a_hit(tmp_path: Path) -> None:
     source = "tcs/results-2026-03-31.pdf"
     write_pdf(tmp_path / source, ["Revenue 999.99"])
