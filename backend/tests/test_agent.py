@@ -118,6 +118,26 @@ class FakeToolbox(Toolbox):
         return [FY2025, FY2026]
 
 
+class RecordingSession:
+    def __init__(self) -> None:
+        self.rolled_back = False
+
+    def rollback(self) -> None:
+        self.rolled_back = True
+
+
+class FlakyToolbox(FakeToolbox):
+    def __init__(self, session: Session) -> None:
+        super().__init__(session)
+        self.failures_left = 1
+
+    def search_docs(self, query: str, company: str | None = None) -> list[Passage]:
+        if self.failures_left:
+            self.failures_left -= 1
+            raise RuntimeError("db exploded")
+        return super().search_docs(query, company)
+
+
 class Scripted:
     def __init__(self, *replies: str, tokens: int = 1) -> None:
         self.replies = iter(replies)
@@ -298,6 +318,20 @@ def test_tool_error_is_sent_back() -> None:
 
     assert result.tool_calls[0]["error"] == "Unknown company 'NOPE'."
     assert model.calls[1][-1]["content"] == "Error: Unknown company 'NOPE'."
+
+
+def test_tool_failure_rolls_back_and_is_sent_back() -> None:
+    recording = RecordingSession()
+    toolbox = FlakyToolbox(cast(Session, recording))
+    model = Scripted(SEARCH, SEARCH, NOT_FOUND)
+
+    result = run(Session(), model, "What was TCS revenue?", toolbox)
+
+    assert result.verdict == "not_found"
+    assert recording.rolled_back
+    assert result.tool_calls[0]["error"] == "db exploded"
+    assert "error" not in result.tool_calls[1]
+    assert model.calls[1][-1]["content"] == "Error: db exploded"
 
 
 def test_step_limit_is_unverified() -> None:

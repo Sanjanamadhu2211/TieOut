@@ -7,7 +7,7 @@ from typing import Any, Literal, Protocol
 from pydantic import BaseModel, ConfigDict, TypeAdapter
 from sqlalchemy.orm import Session
 
-from agent.tools import METRIC_NAMES, Toolbox, ToolError
+from agent.tools import METRIC_NAMES, Toolbox
 from checker.check import Draft, Failure, check, format_value, render
 from checker.evidence import Evidence
 from db.models import Answer
@@ -188,7 +188,8 @@ def run(
         started = time.perf_counter()
         try:
             message = json.dumps({"tool": reply.tool, "result": _use(toolbox, reply)})
-        except ToolError as error:
+        except Exception as error:
+            toolbox.session.rollback()
             entry["error"] = str(error)
             message = f"Error: {error}"
         latency_ms += (time.perf_counter() - started) * 1000
