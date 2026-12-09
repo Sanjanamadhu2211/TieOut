@@ -30,7 +30,9 @@ jobs:
           cache-dependency-glob: backend/uv.lock
       - run: uv sync --locked
       - name: Generate benchmark
-        run: uv run python -m evals.generate --out evals/data/nightly.json --version nightly-${{ github.run_id }}
+        run: |
+          mkdir -p evals/data
+          uv run python -m evals.generate --out evals/data/nightly.json --version nightly-${{ github.run_id }}
       - name: Run test split
         run: uv run python -m evals.run --system tieout --split test --benchmark evals/data/nightly.json --out evals/results/nightly.json
       - name: Upload results and report
