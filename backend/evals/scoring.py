@@ -17,6 +17,7 @@ class Answer:
     retrieved_pages: list[PageRef] = field(default_factory=list)
     latency_ms: float = 0.0
     cost: float = 0.0
+    failures: list[str] = field(default_factory=list)
 
 
 @dataclass(frozen=True)

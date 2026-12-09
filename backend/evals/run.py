@@ -10,15 +10,15 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
 from api.config import settings
-from evals import baseline
-from evals.report import load_results, render
+from evals import agent, baseline
+from evals.report import failure_kinds, load_results, render
 from evals.schema import Benchmark, Question
 from evals.scoring import Answer, score
 from llm.client import LLMClient
 
 System = Callable[[Session, LLMClient, Question], Answer]
 
-SYSTEMS: dict[str, System] = {"baseline": baseline.answer}
+SYSTEMS: dict[str, System] = {"baseline": baseline.answer, "tieout": agent.answer}
 SPLITS = ("dev", "test")
 
 
@@ -64,7 +64,8 @@ def main(argv: list[str] | None = None) -> int:
         "answers": rows,
     }
     out.write_text(json.dumps(results, indent=2), encoding="utf-8")
-    report = render(score(load_results(out)))
+    pairs = load_results(out)
+    report = render(score(pairs), failure_kinds(pairs))
     out.with_suffix(".md").write_text(report, encoding="utf-8")
     print(report, end="")
 
@@ -90,6 +91,7 @@ def _run_one(
             "pages": [],
             "latency_ms": 0.0,
             "cost": 0.0,
+            "failures": [],
         }
     return {
         "id": question.id,
@@ -99,6 +101,7 @@ def _run_one(
         "pages": [page.model_dump() for page in result.retrieved_pages],
         "latency_ms": result.latency_ms,
         "cost": result.cost,
+        "failures": result.failures,
     }
 
 

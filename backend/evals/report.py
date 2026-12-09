@@ -1,5 +1,7 @@
 import argparse
 import json
+from collections import Counter
+from collections.abc import Sequence
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -45,7 +47,12 @@ def _answer(item: dict[str, Any]) -> Answer:
         ],
         latency_ms=float(item["latency_ms"]),
         cost=float(item["cost"]),
+        failures=item.get("failures", []),
     )
+
+
+def failure_kinds(pairs: list[Pair]) -> list[str]:
+    return [kind for _, answer in pairs for kind in answer.failures]
 
 
 def _cell(value: float | None, spec: str = ".1%") -> str:
@@ -67,7 +74,7 @@ def _row(name: str, summary: Summary) -> str:
     return f"| {name} | " + " | ".join(cells) + " |"
 
 
-def render(scores: dict[str, Summary]) -> str:
+def render(scores: dict[str, Summary], failures: Sequence[str] = ()) -> str:
     header = "| Type | " + " | ".join(COLUMNS) + " |"
     divider = "|" + "---|" * (len(COLUMNS) + 1)
     lines = ["# Benchmark report", "", header, divider]
@@ -75,6 +82,10 @@ def render(scores: dict[str, Summary]) -> str:
     for name in sorted(scores):
         if name != "overall":
             lines.append(_row(name, scores[name]))
+    if failures:
+        lines += ["", "## Checker failures", "", "| Kind | Count |", "|---|---|"]
+        for kind, count in sorted(Counter(failures).items()):
+            lines.append(f"| {kind} | {count} |")
     return "\n".join(lines) + "\n"
 
 
@@ -82,7 +93,8 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Render a results file as markdown.")
     parser.add_argument("results", type=Path)
     args = parser.parse_args(argv)
-    print(render(score(load_results(args.results))), end="")
+    pairs = load_results(args.results)
+    print(render(score(pairs), failure_kinds(pairs)), end="")
     return 0
 
 

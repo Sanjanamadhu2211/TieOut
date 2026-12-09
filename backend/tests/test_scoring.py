@@ -196,3 +196,15 @@ def test_render_has_a_row_per_type() -> None:
 
     assert "| overall | 1 | 100.0% | 100.0%" in table
     assert "| lookup | 1 | 100.0% | 100.0%" in table
+
+
+def test_render_counts_checker_failures_only_when_present() -> None:
+    lookup = _question()
+    scores = score([_pair(lookup, values=[Decimal("100")])])
+
+    assert "Checker failures" not in render(scores)
+
+    table = render(scores, ["wrong_value", "untraced", "wrong_value"])
+
+    assert "| wrong_value | 2 |" in table
+    assert "| untraced | 1 |" in table
