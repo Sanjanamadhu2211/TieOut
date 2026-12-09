@@ -11,6 +11,9 @@ class Settings(BaseSettings):
     llm_model: str | None = None
     llm_input_price_per_million: float | None = None
     llm_output_price_per_million: float | None = None
+    data_dir: str = "data"
+    rate_limit_per_minute: int = 10
+    daily_spend_cap: float = 1.0
 
 
 settings = Settings()
