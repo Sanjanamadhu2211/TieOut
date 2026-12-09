@@ -380,6 +380,20 @@ def test_daily_limit() -> None:
     assert runner.calls == []
 
 
+def test_daily_question_limit() -> None:
+    runner = FakeRunner(simple_result("not_found", "x"))
+    cfg = make_settings(daily_question_cap=3)
+
+    def factory() -> FakeSession:
+        return FakeSession(scalar_result=3)
+
+    with make_client(runner, cfg=cfg, factory=factory) as client:
+        response = client.post("/ask", json={"question": "hi"})
+    assert response.status_code == 503
+    assert response.json() == {"error": "daily_limit"}
+    assert runner.calls == []
+
+
 def test_answered_stream_shape_and_segments() -> None:
     runner = FakeRunner(answered_result(), steps=("get_facts", "calculate"))
     with make_client(runner) as client:

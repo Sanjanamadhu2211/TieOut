@@ -159,9 +159,10 @@ async def ask(
     session = factory()
     try:
         spent = _today_spend(session)
+        asked = _today_questions(session)
     finally:
         session.close()
-    if spent >= cfg.daily_spend_cap:
+    if spent >= cfg.daily_spend_cap or asked >= cfg.daily_question_cap:
         return JSONResponse({"error": "daily_limit"}, status_code=503)
 
     events: queue.Queue[tuple[str, Any] | None] = queue.Queue()
@@ -254,16 +255,22 @@ def _question(body: bytes) -> str | None:
     return text
 
 
+def _today_start() -> datetime:
+    return datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+
+
 def _today_spend(session: Session) -> float:
-    now = datetime.now(UTC)
-    start = now.replace(hour=0, minute=0, second=0, microsecond=0)
     statement = (
         select(func.coalesce(func.sum(Answer.cost), 0.0))
-        .where(Answer.created_at >= start)
+        .where(Answer.created_at >= _today_start())
         .select_from(Answer)
     )
-    total = session.scalar(statement)
-    return float(total or 0.0)
+    return float(session.scalar(statement) or 0.0)
+
+
+def _today_questions(session: Session) -> int:
+    statement = select(func.count()).where(Answer.created_at >= _today_start())
+    return int(session.scalar(statement.select_from(Answer)) or 0)
 
 
 def _answer_payload(

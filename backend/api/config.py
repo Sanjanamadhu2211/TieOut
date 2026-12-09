@@ -21,6 +21,8 @@ class Settings(BaseSettings):
     llm_cache_dir: str = ".cache/llm"
     rate_limit_per_minute: int = 10
     daily_spend_cap: float = 1.0
+    # free models report no cost, so the spend cap alone would never trip
+    daily_question_cap: int = 200
 
     @field_validator("database_url")
     @classmethod
