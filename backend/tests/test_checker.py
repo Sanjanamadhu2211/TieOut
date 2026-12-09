@@ -194,6 +194,8 @@ def test_leak_check_allows_period_labels_and_dates(label: str) -> None:
         ("Sales in 30 June 20265 {c1}", "20265"),
         ("Sales in Q1 2026 {c1}", "2026"),
         ("Sales grew 1.5 {c1}", "1.5"),
+        ("Sales in May 4500 {c1}", "4500"),
+        ("Sales in FY 4500 {c1}", "4500"),
     ],
 )
 def test_leak_check_rejects_stray_numbers(text: str, token: str) -> None:
