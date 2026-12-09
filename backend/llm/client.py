@@ -1,5 +1,6 @@
 import hashlib
 import json
+import logging
 import os
 import tempfile
 import time
@@ -11,6 +12,8 @@ import httpx
 
 from api.config import Settings
 from api.config import settings as app_settings
+
+logger = logging.getLogger(__name__)
 
 CACHE_DIR = Path(".cache/llm")
 RETRY_STATUSES = frozenset({429, 500, 502, 503, 504})
@@ -81,7 +84,10 @@ class LLMClient:
             input_tokens * input_price + output_tokens * output_price
         ) / TOKENS_PER_PRICE_UNIT
         completion = Completion(text, input_tokens, output_tokens, cost, latency_ms)
-        self._store(key, completion)
+        try:
+            self._store(key, completion)
+        except OSError:
+            logger.exception("could not cache the LLM answer")
         return completion
 
     def _post(self, url: str, body: dict[str, Any], api_key: str) -> dict[str, Any]:

@@ -85,6 +85,15 @@ def test_cache_hit_skips_the_network(tmp_path: Path) -> None:
     assert list((tmp_path / "cache").glob("*.tmp")) == []
 
 
+def test_a_cache_write_failure_still_returns_the_answer(tmp_path: Path) -> None:
+    transport, _ = replies(ok())
+    (tmp_path / "cache").write_text("a file, not a folder")
+
+    completion = client_for(tmp_path, transport).complete(MESSAGES)
+
+    assert completion.text == "ANSWER: 4"
+
+
 def test_offline_serves_cache_and_refuses_misses(tmp_path: Path) -> None:
     transport, _ = replies(ok())
     online = client_for(tmp_path, transport)
