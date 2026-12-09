@@ -260,6 +260,16 @@ def test_invalid_replies_are_fed_back_and_count_as_steps() -> None:
     assert "JSON" in model.calls[2][-1]["content"]
 
 
+def test_duplicate_keys_are_fed_back() -> None:
+    model = Scripted('{"not_found": "a", "not_found": "b"}', NOT_FOUND)
+
+    result = run(Session(), model, "What was TCS profit?", FakeToolbox(Session()))
+
+    assert result.verdict == "not_found"
+    assert len(model.calls) == 2
+    assert "JSON" in model.calls[1][-1]["content"]
+
+
 def test_tool_error_is_sent_back() -> None:
     nope = json.dumps(
         {

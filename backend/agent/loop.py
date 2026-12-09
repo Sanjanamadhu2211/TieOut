@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any, Literal, Protocol
 
-from pydantic import BaseModel, ConfigDict, TypeAdapter, ValidationError
+from pydantic import BaseModel, ConfigDict, TypeAdapter
 from sqlalchemy.orm import Session
 
 from agent.tools import METRIC_NAMES, Toolbox, ToolError
@@ -158,7 +158,7 @@ def run(
 
         try:
             reply = _parse(completion.text)
-        except ValidationError:
+        except (ValueError, ArithmeticError, RecursionError):
             messages.append(
                 {
                     "role": "user",
@@ -234,7 +234,17 @@ def record(session: Session, question: str, result: Result) -> None:
 
 def _parse(text: str) -> Reply:
     body = text.strip().removeprefix("```json").removeprefix("```").removesuffix("```")
+    json.loads(body, object_pairs_hook=_no_duplicates)
     return REPLY.validate_json(body)
+
+
+def _no_duplicates(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    found: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in found:
+            raise ValueError(f"duplicate key {key!r}")
+        found[key] = value
+    return found
 
 
 def _use(toolbox: Toolbox, call: Call) -> Any:
