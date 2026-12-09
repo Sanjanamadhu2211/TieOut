@@ -83,7 +83,8 @@ jobs:
       - run: docker build -t tieout-frontend ./frontend
 
   smoke:
-    runs-on: ubuntu-latest
+    # Playwright does not support ubuntu-latest (26.04) yet.
+    runs-on: ubuntu-24.04
     env:
       COMPOSE_FILE: infra/docker-compose.yml:infra/docker-compose.smoke.yml
       POSTGRES_PASSWORD: smoke
