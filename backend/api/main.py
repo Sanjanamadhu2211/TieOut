@@ -46,8 +46,9 @@ class Runner(Protocol):
 
 
 class RateLimiter:
-    # shortcut: in-memory state only works for a single instance; move to shared storage
-    # (e.g. Redis) before running more than one instance.
+    # shortcut: counts live in one process, so each instance keeps its own limit. On
+    # Vercel every warm instance counts separately, making the real limit weak. Move to
+    # shared storage (e.g. Redis) before relying on it.
     def __init__(
         self,
         window_seconds: float = WINDOW_SECONDS,
