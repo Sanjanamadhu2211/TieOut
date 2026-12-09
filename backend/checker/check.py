@@ -87,7 +87,7 @@ def render(draft: Draft, evidence: dict[str, Evidence]) -> str:
     def fill(match: re.Match[str]) -> str:
         claim = claims[match.group(1)]
         item = evidence[claim.source]
-        return _format(item.value, item.unit, claim.scale)
+        return format_value(item.value, item.unit, claim.scale)
 
     return PLACEHOLDER.sub(fill, draft.text)
 
@@ -179,7 +179,7 @@ def _scales_for(unit: Unit) -> list[str]:
     return list(SCALES) if unit == "INR" else ["actual"]
 
 
-def _format(value: Decimal, unit: Unit, scale: str) -> str:
+def format_value(value: Decimal, unit: Unit, scale: str) -> str:
     if unit == "INR":
         word = "" if scale == "actual" else f" {scale}"
         return _rupees(value / SCALES[scale]).rstrip("0").rstrip(".") + word
