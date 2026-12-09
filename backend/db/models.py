@@ -1,5 +1,6 @@
 from datetime import date, datetime
 from decimal import Decimal
+from typing import Any
 
 from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
@@ -19,12 +20,14 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     false,
+    func,
 )
-from sqlalchemy.dialects.postgresql import TSVECTOR
+from sqlalchemy.dialects.postgresql import JSONB, TSVECTOR
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 FACT_BASIS_CHECK = "basis IN ('standalone', 'consolidated')"
 DOCUMENT_BASIS_CHECK = "basis IN ('standalone', 'consolidated', 'unspecified')"
+ANSWER_VERDICT_CHECK = "verdict IN ('answered', 'not_found', 'unverified', 'error')"
 
 
 class Base(DeclarativeBase):
@@ -108,3 +111,22 @@ class Chunk(Base):
         TSVECTOR, Computed("to_tsvector('english', text)", persisted=True)
     )
     embedding: Mapped[list[float] | None] = mapped_column(Vector(384))
+
+
+class Answer(Base):
+    __tablename__ = "answers"
+    __table_args__ = (
+        CheckConstraint(ANSWER_VERDICT_CHECK, name="answers_verdict_valid"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    question: Mapped[str] = mapped_column(Text)
+    claims: Mapped[list[dict[str, Any]]] = mapped_column(JSONB)
+    tool_calls: Mapped[list[dict[str, Any]]] = mapped_column(JSONB)
+    verdict: Mapped[str] = mapped_column(String(16))
+    failure_types: Mapped[list[str]] = mapped_column(ARRAY(String(32)))
+    cost: Mapped[float] = mapped_column(Float)
+    latency_ms: Mapped[float] = mapped_column(Float)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )

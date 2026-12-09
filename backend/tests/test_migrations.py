@@ -8,7 +8,7 @@ from sqlalchemy import create_engine, inspect, text
 
 BACKEND = Path(__file__).resolve().parent.parent
 DATABASE_URL = os.environ.get("TEST_DATABASE_URL", "")
-TABLES = {"companies", "documents", "facts", "chunks"}
+TABLES = {"companies", "documents", "facts", "chunks", "answers"}
 
 
 @pytest.mark.skipif(not DATABASE_URL, reason="TEST_DATABASE_URL is not set")
