@@ -1,6 +1,6 @@
 import re
 from dataclasses import dataclass
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import MAX_EMAX, MIN_EMIN, ROUND_HALF_UP, Decimal, localcontext
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -155,14 +155,14 @@ def _claim_failures(claim: Claim, evidence: dict[str, Evidence]) -> list[Failure
         failures.append(
             Failure("wrong_scale", f"{claim.id} scale {claim.scale!r} does not apply.")
         )
-    elif not _matches(claim.value * SCALES[claim.scale], item):
+    elif not _matches(_scaled(claim.value, claim.scale), item):
         failures.append(_value_failure(claim, item))
     return failures
 
 
 def _value_failure(claim: Claim, item: Evidence) -> Failure:
     for scale in _scales_for(item.unit):
-        if scale != claim.scale and _matches(claim.value * SCALES[scale], item):
+        if scale != claim.scale and _matches(_scaled(claim.value, scale), item):
             return Failure(
                 "wrong_scale", f"{claim.id} is in {claim.scale}, not {scale}."
             )
@@ -171,8 +171,24 @@ def _value_failure(claim: Claim, item: Evidence) -> Failure:
     )
 
 
+def _scaled(value: Decimal, scale: str) -> Decimal:
+    with localcontext() as ctx:
+        ctx.Emax = MAX_EMAX
+        ctx.Emin = MIN_EMIN
+        ctx.prec = max(28, len(value.as_tuple().digits) + 8)
+        return value * SCALES[scale]
+
+
 def _matches(amount: Decimal, item: Evidence) -> bool:
-    return abs(amount - item.value) <= item.tolerance
+    with localcontext() as ctx:
+        ctx.Emax = MAX_EMAX
+        ctx.Emin = MIN_EMIN
+        ctx.prec = max(
+            28,
+            len(amount.as_tuple().digits) + 8,
+            len(item.value.as_tuple().digits) + 8,
+        )
+        return abs(amount - item.value) <= item.tolerance
 
 
 def _scales_for(unit: Unit) -> list[str]:

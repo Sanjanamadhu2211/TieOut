@@ -260,6 +260,21 @@ def test_invalid_replies_are_fed_back_and_count_as_steps() -> None:
     assert "JSON" in model.calls[2][-1]["content"]
 
 
+def test_huge_claim_value_is_rejected() -> None:
+    huge = answer(
+        "Revenue was {c1}.",
+        [claim("c1", "f1", "1e999999", "FY2025")],
+        ["c1"],
+    )
+    model = Scripted(FACTS, huge, NOT_FOUND)
+
+    result = run(Session(), model, "What was TCS revenue?", FakeToolbox(Session()))
+
+    assert result.verdict == "not_found"
+    assert [failure.kind for failure in result.failures] == ["wrong_value"]
+    assert "rejected" in model.calls[2][-1]["content"]
+
+
 def test_duplicate_keys_are_fed_back() -> None:
     model = Scripted('{"not_found": "a", "not_found": "b"}', NOT_FOUND)
 
