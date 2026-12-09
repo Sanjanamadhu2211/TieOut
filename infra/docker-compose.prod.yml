@@ -16,7 +16,6 @@ services:
 
   migrate:
     build: ../backend
-    image: ghcr.io/sanjanamadhu2211/tieout-backend:${TIEOUT_TAG:-latest}
     command: ["alembic", "upgrade", "head"]
     environment:
       DATABASE_URL: postgresql+psycopg://tieout:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@db:5432/tieout
@@ -28,7 +27,6 @@ services:
   # and the app could not download embedding models into it.
   cache-init:
     build: ../backend
-    image: ghcr.io/sanjanamadhu2211/tieout-backend:${TIEOUT_TAG:-latest}
     user: "0"
     entrypoint: ["sh", "-c", "mkdir -p /home/app/.cache/fastembed && chown -R 1000:1000 /home/app/.cache"]
     volumes:
@@ -39,7 +37,6 @@ services:
 
   backend:
     build: ../backend
-    image: ghcr.io/sanjanamadhu2211/tieout-backend:${TIEOUT_TAG:-latest}
     restart: unless-stopped
     # Behind Caddy every request would otherwise look like it came from the
     # Caddy container, so trust forwarded headers to rate-limit the real client.
@@ -74,7 +71,6 @@ services:
 
   frontend:
     build: ../frontend
-    image: ghcr.io/sanjanamadhu2211/tieout-frontend:${TIEOUT_TAG:-latest}
     restart: unless-stopped
     environment:
       BACKEND_URL: http://backend:8000
