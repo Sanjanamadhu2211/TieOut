@@ -11,6 +11,8 @@ class Settings(BaseSettings):
     llm_model: str | None = None
     llm_input_price_per_million: float | None = None
     llm_output_price_per_million: float | None = None
+    # tracing turns on with OTEL_EXPORTER_OTLP_ENDPOINT and
+    # OTEL_EXPORTER_OTLP_HEADERS; unset means nothing is exported
     data_dir: str = "data"
     rate_limit_per_minute: int = 10
     daily_spend_cap: float = 1.0

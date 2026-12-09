@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 
 from agent import loop
 from agent.loop import Model, Result
+from agent.tracing import setup_tracing
 from api.config import Settings, settings
 from api.locate import filed_facts, locate
 from checker.check import PLACEHOLDER, format_value
@@ -31,6 +32,7 @@ MAX_QUESTION_CHARS = 500
 WINDOW_SECONDS = 60.0
 
 app = FastAPI(title="TieOut")
+setup_tracing()
 
 
 class Runner(Protocol):
