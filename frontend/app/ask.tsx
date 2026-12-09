@@ -234,7 +234,7 @@ export default function Ask() {
             }}
             maxLength={500}
             rows={3}
-            disabled={asking}
+            readOnly={asking}
             aria-describedby="question-hint"
             placeholder="Ask about an Indian company filing, e.g. Infosys revenue in FY2024"
           />
