@@ -1,0 +1,113 @@
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: tieout
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      POSTGRES_DB: tieout
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tieout -d tieout"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  migrate:
+    build: ../backend
+    command: ["alembic", "upgrade", "head"]
+    environment:
+      DATABASE_URL: postgresql+psycopg://tieout:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@db:5432/tieout
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # The image runs as uid 1000, so a fresh named volume would be root-owned
+  # and the app could not download embedding models into it.
+  cache-init:
+    build: ../backend
+    user: "0"
+    entrypoint: ["sh", "-c", "mkdir -p /home/app/.cache/fastembed && chown -R 1000:1000 /home/app/.cache"]
+    volumes:
+      - model-cache:/home/app/.cache
+    depends_on:
+      db:
+        condition: service_healthy
+
+  backend:
+    build: ../backend
+    restart: unless-stopped
+    # Behind Caddy every request would otherwise look like it came from the
+    # Caddy container, so trust forwarded headers to rate-limit the real client.
+    command: ["uvicorn", "api.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips=*"]
+    environment:
+      DATABASE_URL: postgresql+psycopg://tieout:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@db:5432/tieout
+      DATA_DIR: /data
+      LLM_BASE_URL: ${LLM_BASE_URL:-}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_MODEL: ${LLM_MODEL:-}
+      LLM_INPUT_PRICE_PER_MILLION: ${LLM_INPUT_PRICE_PER_MILLION:-}
+      LLM_OUTPUT_PRICE_PER_MILLION: ${LLM_OUTPUT_PRICE_PER_MILLION:-}
+      DAILY_SPEND_CAP: ${DAILY_SPEND_CAP:-}
+      RATE_LIMIT_PER_MINUTE: ${RATE_LIMIT_PER_MINUTE:-}
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+      OTEL_EXPORTER_OTLP_HEADERS: ${OTEL_EXPORTER_OTLP_HEADERS:-}
+    volumes:
+      - ${FILINGS_DIR:-/srv/tieout/data}:/data:ro
+      - model-cache:/home/app/.cache
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+      cache-init:
+        condition: service_completed_successfully
+
+  frontend:
+    build: ../frontend
+    restart: unless-stopped
+    environment:
+      BACKEND_URL: http://backend:8000
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:3000/ || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    depends_on:
+      backend:
+        condition: service_healthy
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-localhost}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/ || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    depends_on:
+      backend:
+        condition: service_healthy
+      frontend:
+        condition: service_healthy
+
+volumes:
+  pgdata:
+  model-cache:
+  caddy-data:
+  caddy-config:
