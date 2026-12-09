@@ -1,3 +1,5 @@
+import Ask from "./ask";
+
 async function isBackendHealthy() {
   const backendUrl = process.env.BACKEND_URL ?? "http://localhost:8000";
 
@@ -20,8 +22,19 @@ export default async function Home() {
 
   return (
     <main className="page">
-      <h1>TieOut</h1>
-      <p>{healthy ? "Backend: ok" : "backend unavailable"}</p>
+      <header className="page-head">
+        <h1>TieOut</h1>
+        <p className="muted">
+          Answers about Indian company filings, with every figure checked
+          against its source.
+        </p>
+        {!healthy ? (
+          <p className="health-note" data-testid="backend-unavailable">
+            backend unavailable
+          </p>
+        ) : null}
+      </header>
+      <Ask />
     </main>
   );
 }
