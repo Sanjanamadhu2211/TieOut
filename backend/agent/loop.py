@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 from sqlalchemy.orm import Session
 
 from agent.tools import METRIC_NAMES, Toolbox
+from agent.tracing import tracer
 from checker.check import Draft, Failure, check, format_value, render
 from checker.evidence import Evidence
 from db.models import Answer
@@ -139,6 +140,30 @@ def run(
     toolbox: Toolbox | None = None,
     on_step: Callable[[str], None] | None = None,
 ) -> Result:
+    # the ask span starts here, in the worker thread, so its children nest
+    with tracer.start_as_current_span(
+        "ask", record_exception=False, set_status_on_exception=False
+    ) as span:
+        result = _run(session, model, question, toolbox, on_step)
+        span.set_attributes(
+            {
+                "verdict": result.verdict,
+                "cost": result.cost,
+                "latency_ms": result.latency_ms,
+                "failure_kinds": [failure.kind for failure in result.failures],
+                "tool_call_count": len(result.tool_calls),
+            }
+        )
+        return result
+
+
+def _run(
+    session: Session,
+    model: Model,
+    question: str,
+    toolbox: Toolbox | None = None,
+    on_step: Callable[[str], None] | None = None,
+) -> Result:
     toolbox = Toolbox(session) if toolbox is None else toolbox
     messages = [
         {"role": "system", "content": SYSTEM_PROMPT},
@@ -154,7 +179,18 @@ def run(
     latency_ms = 0.0
 
     for _ in range(MAX_STEPS):
-        completion = model.complete(messages)
+        with tracer.start_as_current_span(
+            "model", record_exception=False, set_status_on_exception=False
+        ) as span:
+            completion = model.complete(messages)
+            span.set_attributes(
+                {
+                    "input_tokens": completion.input_tokens,
+                    "output_tokens": completion.output_tokens,
+                    "cost": completion.cost,
+                    "latency_ms": completion.latency_ms,
+                }
+            )
         spent += completion.input_tokens + completion.output_tokens
         cost += completion.cost
         latency_ms += completion.latency_ms
@@ -193,14 +229,25 @@ def run(
         entry: dict[str, Any] = {"tool": reply.tool, "args": reply.args.model_dump()}
         if on_step is not None:
             on_step(reply.tool)
-        started = time.perf_counter()
-        try:
-            message = json.dumps({"tool": reply.tool, "result": _use(toolbox, reply)})
-        except Exception as error:
-            toolbox.session.rollback()
-            entry["error"] = str(error)
-            message = f"Error: {error}"
-        latency_ms += (time.perf_counter() - started) * 1000
+        with tracer.start_as_current_span(
+            f"tool {reply.tool}",
+            record_exception=False,
+            set_status_on_exception=False,
+            attributes={"tool_name": reply.tool},
+        ) as span:
+            started = time.perf_counter()
+            try:
+                message = json.dumps(
+                    {"tool": reply.tool, "result": _use(toolbox, reply)}
+                )
+            except Exception as error:
+                toolbox.session.rollback()
+                entry["error"] = str(error)
+                span.set_attribute("error", True)
+                message = f"Error: {error}"
+            else:
+                span.set_attribute("error", False)
+            latency_ms += (time.perf_counter() - started) * 1000
         tool_calls.append(entry)
         messages.append({"role": "user", "content": message})
 
