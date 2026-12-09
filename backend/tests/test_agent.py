@@ -222,6 +222,22 @@ def test_lookup_is_answered() -> None:
     assert [call["tool"] for call in result.tool_calls] == ["get_facts"]
 
 
+def test_on_step_reports_each_tool_call() -> None:
+    steps: list[str] = []
+    model = Scripted(FACTS, SEARCH, NOT_FOUND)
+
+    result = run(
+        Session(),
+        model,
+        "What was TCS revenue?",
+        FakeToolbox(Session()),
+        on_step=steps.append,
+    )
+
+    assert result.verdict == "not_found"
+    assert steps == ["get_facts", "search_docs"]
+
+
 def test_calculation_is_answered() -> None:
     model = Scripted(
         FACTS,

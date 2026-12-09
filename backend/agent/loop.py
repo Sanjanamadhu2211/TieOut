@@ -1,5 +1,6 @@
 import json
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal, localcontext
 from typing import Any, Literal, Protocol
@@ -131,7 +132,11 @@ class Result:
 
 
 def run(
-    session: Session, model: Model, question: str, toolbox: Toolbox | None = None
+    session: Session,
+    model: Model,
+    question: str,
+    toolbox: Toolbox | None = None,
+    on_step: Callable[[str], None] | None = None,
 ) -> Result:
     toolbox = Toolbox(session) if toolbox is None else toolbox
     messages = [
@@ -185,6 +190,8 @@ def run(
             continue
 
         entry: dict[str, Any] = {"tool": reply.tool, "args": reply.args.model_dump()}
+        if on_step is not None:
+            on_step(reply.tool)
         started = time.perf_counter()
         try:
             message = json.dumps({"tool": reply.tool, "result": _use(toolbox, reply)})
