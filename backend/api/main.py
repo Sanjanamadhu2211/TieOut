@@ -1,8 +1,361 @@
-from fastapi import FastAPI
+import json
+import logging
+import math
+import queue
+import threading
+import time
+from collections import deque
+from collections.abc import Callable, Iterator
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Annotated, Any, Protocol
+
+from fastapi import Depends, FastAPI, Request
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from sqlalchemy import Engine, create_engine, func, select
+from sqlalchemy.orm import Session
+
+from agent import loop
+from agent.loop import Model, Result
+from api.config import Settings, settings
+from api.locate import filed_facts, locate
+from checker.check import PLACEHOLDER, format_value
+from checker.evidence import Evidence
+from db.models import Answer, Document
+from llm.client import LLMClient
+
+logger = logging.getLogger(__name__)
+
+MAX_BODY_BYTES = 4096
+MAX_QUESTION_CHARS = 500
+WINDOW_SECONDS = 60.0
 
 app = FastAPI(title="TieOut")
+
+
+class Runner(Protocol):
+    def __call__(
+        self,
+        session: Session,
+        model: Model,
+        question: str,
+        on_step: Callable[[str], None] | None = None,
+    ) -> Result: ...
+
+
+class RateLimiter:
+    # shortcut: in-memory state only works for a single instance; move to shared storage
+    # (e.g. Redis) before running more than one instance.
+    def __init__(
+        self,
+        window_seconds: float = WINDOW_SECONDS,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
+        self.window_seconds = window_seconds
+        self.clock = clock
+        self.hits: dict[str, deque[float]] = {}
+
+    def retry_after(self, key: str, limit: int) -> float | None:
+        now = self.clock()
+        bucket = self.hits.setdefault(key, deque())
+        cutoff = now - self.window_seconds
+        while bucket and bucket[0] <= cutoff:
+            bucket.popleft()
+        if not bucket:
+            del self.hits[key]
+            bucket = self.hits.setdefault(key, deque())
+        if len(self.hits) > 10_000:
+            self._sweep(cutoff)
+        if limit <= 0:
+            return self.window_seconds
+        if len(bucket) >= limit:
+            return max(1.0, bucket[0] + self.window_seconds - now)
+        bucket.append(now)
+        return None
+
+    def _sweep(self, cutoff: float) -> None:
+        for key in list(self.hits):
+            bucket = self.hits[key]
+            while bucket and bucket[0] <= cutoff:
+                bucket.popleft()
+            if not bucket:
+                del self.hits[key]
+
+
+_rate_limiter = RateLimiter()
+_engines: dict[str, Engine] = {}
+
+
+def get_settings() -> Settings:
+    return settings
+
+
+def get_rate_limiter() -> RateLimiter:
+    return _rate_limiter
+
+
+def get_model(cfg: Annotated[Settings, Depends(get_settings)]) -> LLMClient:
+    return LLMClient(cfg)
+
+
+def get_runner() -> Runner:
+    def run_agent(
+        session: Session,
+        model: Model,
+        question: str,
+        on_step: Callable[[str], None] | None = None,
+    ) -> Result:
+        return loop.run(session, model, question, on_step=on_step)
+
+    return run_agent
+
+
+def get_session_factory(
+    cfg: Annotated[Settings, Depends(get_settings)],
+) -> Callable[[], Session] | None:
+    if cfg.database_url is None:
+        return None
+    url = cfg.database_url
+    engine = _engines.get(url)
+    if engine is None:
+        engine = create_engine(url)
+        _engines[url] = engine
+    return lambda: Session(engine)
 
 
 @app.get("/healthz")
 def healthz() -> dict[str, str]:
     return {"status": "ok"}
+
+
+@app.post("/ask")
+async def ask(
+    request: Request,
+    cfg: Annotated[Settings, Depends(get_settings)],
+    factory: Annotated[Callable[[], Session] | None, Depends(get_session_factory)],
+    model: Annotated[Model, Depends(get_model)],
+    runner: Annotated[Runner, Depends(get_runner)],
+    limiter: Annotated[RateLimiter, Depends(get_rate_limiter)],
+) -> Any:
+    body = await request.body()
+    if len(body) > MAX_BODY_BYTES:
+        return JSONResponse({"error": "too_large"}, status_code=413)
+    question = _question(body)
+    if question is None:
+        return JSONResponse({"error": "invalid_question"}, status_code=422)
+
+    client = request.client.host if request.client is not None else "unknown"
+    retry = limiter.retry_after(client, cfg.rate_limit_per_minute)
+    if retry is not None:
+        return JSONResponse(
+            {"error": "rate_limited"},
+            status_code=429,
+            headers={"Retry-After": str(math.ceil(retry))},
+        )
+
+    if factory is None or not _configured(cfg):
+        return JSONResponse({"error": "not_configured"}, status_code=503)
+
+    session = factory()
+    try:
+        spent = _today_spend(session)
+    finally:
+        session.close()
+    if spent >= cfg.daily_spend_cap:
+        return JSONResponse({"error": "daily_limit"}, status_code=503)
+
+    events: queue.Queue[tuple[str, Any] | None] = queue.Queue()
+    data_dir = Path(cfg.data_dir)
+
+    def work() -> None:
+        own: Session | None = None
+        try:
+            own = factory()
+            result = runner(
+                own, model, question, on_step=lambda tool: events.put(("step", tool))
+            )
+            try:
+                loop.record(own, question, result)
+            except Exception:
+                logger.exception("failed to record answer")
+            try:
+                payload = _answer_payload(result, own, data_dir)
+            except Exception:
+                logger.exception("failed to build answer")
+                payload = _answer_payload(result, None, data_dir)
+            events.put(("answer", payload))
+        except Exception:
+            logger.exception("ask failed")
+            events.put(("error", None))
+        finally:
+            if own is not None:
+                own.close()
+            events.put(None)
+
+    threading.Thread(target=work, daemon=True).start()
+
+    def stream() -> Iterator[str]:
+        while True:
+            item = events.get()
+            if item is None:
+                return
+            kind, data = item
+            if kind == "step":
+                yield _frame("step", {"tool": data})
+            elif kind == "answer":
+                yield _frame("answer", data)
+            else:
+                yield _frame("error", {"message": "Something went wrong."})
+
+    return StreamingResponse(
+        stream(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache"},
+    )
+
+
+@app.get("/pdf")
+def pdf(
+    request: Request,
+    cfg: Annotated[Settings, Depends(get_settings)],
+    factory: Annotated[Callable[[], Session] | None, Depends(get_session_factory)],
+) -> Any:
+    source = request.query_params.get("source", "")
+    path = _pdf_path(cfg, factory, source)
+    if path is None:
+        return JSONResponse({"error": "not_found"}, status_code=404)
+    return FileResponse(path, media_type="application/pdf")
+
+
+def _configured(cfg: Settings) -> bool:
+    return (
+        cfg.database_url is not None
+        and cfg.llm_base_url is not None
+        and cfg.llm_api_key is not None
+        and cfg.llm_model is not None
+        and cfg.llm_input_price_per_million is not None
+        and cfg.llm_output_price_per_million is not None
+    )
+
+
+def _question(body: bytes) -> str | None:
+    try:
+        data = json.loads(body)
+    except ValueError:
+        return None
+    if not isinstance(data, dict) or set(data) != {"question"}:
+        return None
+    value = data["question"]
+    if not isinstance(value, str):
+        return None
+    text = value.strip()
+    if not 1 <= len(text) <= MAX_QUESTION_CHARS:
+        return None
+    return text
+
+
+def _today_spend(session: Session) -> float:
+    now = datetime.now(UTC)
+    start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    statement = (
+        select(func.coalesce(func.sum(Answer.cost), 0.0))
+        .where(Answer.created_at >= start)
+        .select_from(Answer)
+    )
+    total = session.scalar(statement)
+    return float(total or 0.0)
+
+
+def _answer_payload(
+    result: Result, session: Session | None, data_dir: Path
+) -> dict[str, Any]:
+    passages = [
+        {
+            "source": passage.source,
+            "page": passage.page,
+            "bbox": list(passage.bbox),
+            "text": passage.text,
+        }
+        for passage in result.cited
+    ]
+    if result.verdict != "answered" or result.draft is None:
+        return {
+            "verdict": result.verdict,
+            "segments": [{"type": "text", "text": result.text}],
+            "passages": passages,
+        }
+    claims = {claim.id: claim for claim in result.draft.claims}
+    segments: list[dict[str, Any]] = []
+    pos = 0
+    for match in PLACEHOLDER.finditer(result.draft.text):
+        if match.start() > pos:
+            segments.append(
+                {"type": "text", "text": result.draft.text[pos : match.start()]}
+            )
+        claim = claims.get(match.group(1))
+        item = result.evidence.get(claim.source) if claim is not None else None
+        if claim is None or item is None:
+            segments.append({"type": "text", "text": match.group(0)})
+        else:
+            segments.append(
+                {
+                    "type": "claim",
+                    "id": claim.id,
+                    "display": format_value(item.value, item.unit, claim.scale),
+                    "company": claim.company,
+                    "metric": claim.metric,
+                    "period": claim.period,
+                    "basis": claim.basis,
+                    "formula": item.formula,
+                    "sources": _sources(item, result.evidence, session, data_dir),
+                }
+            )
+        pos = match.end()
+    if pos < len(result.draft.text):
+        segments.append({"type": "text", "text": result.draft.text[pos:]})
+    return {"verdict": result.verdict, "segments": segments, "passages": passages}
+
+
+def _sources(
+    item: Evidence,
+    evidence: dict[str, Evidence],
+    session: Session | None,
+    data_dir: Path,
+) -> list[dict[str, Any]]:
+    sources: list[dict[str, Any]] = [
+        {"source": source, "page": None, "bbox": None} for source in item.documents
+    ]
+    if session is None:
+        return sources
+    for fact in filed_facts(item, evidence):
+        try:
+            found = locate(session, data_dir, fact)
+        except Exception:
+            logger.exception("failed to locate figure")
+            found = None
+        if found is not None and found not in sources:
+            sources.append(found)
+    return sources
+
+
+def _pdf_path(
+    cfg: Settings, factory: Callable[[], Session] | None, source: str
+) -> Path | None:
+    if not source or not source.lower().endswith(".pdf") or factory is None:
+        return None
+    session = factory()
+    try:
+        document = session.scalar(select(Document).where(Document.source_url == source))
+    finally:
+        session.close()
+    if document is None:
+        return None
+    root = Path(cfg.data_dir).resolve()
+    path = (root / source).resolve()
+    if not path.is_relative_to(root) or not path.is_file():
+        return None
+    return path
+
+
+def _frame(event: str, data: dict[str, Any]) -> str:
+    return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
