@@ -582,6 +582,16 @@ def test_locate_finds_indian_crore_on_second_page(tmp_path: Path) -> None:
     assert len(found["bbox"]) == 4
 
 
+def test_locate_finds_a_crore_figure_with_three_whole_digits(tmp_path: Path) -> None:
+    source = "tcs/results-2026-03-31.pdf"
+    write_pdf(tmp_path / source, ["Revenue 819.69 crore"])
+    fact = make_fact()
+    fact.value_inr = Decimal("8196860000")
+    session = FakeSession(fact=fact, documents=[make_document(source)])
+    found = locate(cast(Session, session), tmp_path, fact_evidence("8196860000"))
+    assert found is not None and found["page"] == 1
+
+
 def test_locate_finds_western_and_whole_number(tmp_path: Path) -> None:
     western = "tcs/results-2026-03-31.pdf"
     write_pdf(tmp_path / western, ["Revenue 123,456.78"])

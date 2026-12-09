@@ -79,13 +79,16 @@ def amounts(value: Decimal, unit: str) -> list[str]:
         with localcontext() as ctx:
             ctx.prec = max(28, value.adjusted() + 8) if value.is_finite() else 28
             scaled = value / scale
-        if len(str(abs(int(scaled)))) < 4:
+        if unit != "INR" and len(str(abs(int(scaled)))) < 4:
             continue
         for cents in (True, False):
             rounded = _rounded(scaled, CENT if cents else WHOLE)
             whole, _, fraction = f"{abs(rounded):f}".partition(".")
             for grouped in (_indian(whole), _western(whole)):
                 text = grouped + (f".{fraction}" if cents else "")
+                # Short printed numbers match unrelated figures.
+                if sum(char.isdigit() for char in text) < 4:
+                    continue
                 if rounded < 0:
                     found.append(f"-{text}")
                     found.append(f"({text})")
