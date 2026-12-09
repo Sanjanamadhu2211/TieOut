@@ -1,0 +1,181 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  images:
+    needs: ci
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      matrix:
+        image: [backend, frontend]
+    steps:
+      - uses: actions/checkout@v5
+      - name: Work out the image tags
+        id: tags
+        run: |
+          base="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/tieout-${{ matrix.image }}"
+          tags="$base:$GITHUB_REF_NAME,$base:sha-${GITHUB_SHA::7}"
+          case "$GITHUB_REF_NAME" in
+            *-*) ;;
+            *) tags="$tags,$base:latest" ;;
+          esac
+          echo "tags=$tags" >> "$GITHUB_OUTPUT"
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: ./${{ matrix.image }}
+          push: true
+          tags: ${{ steps.tags.outputs.tags }}
+
+  eval:
+    needs: ci
+    runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      LLM_BASE_URL: ${{ secrets.LLM_BASE_URL }}
+      LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+      LLM_MODEL: ${{ secrets.LLM_MODEL }}
+      LLM_INPUT_PRICE_PER_MILLION: ${{ vars.LLM_INPUT_PRICE_PER_MILLION }}
+      LLM_OUTPUT_PRICE_PER_MILLION: ${{ vars.LLM_OUTPUT_PRICE_PER_MILLION }}
+    defaults:
+      run:
+        working-directory: backend
+    outputs:
+      ran: ${{ steps.report.outputs.ran }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v7
+        if: env.LLM_API_KEY != ''
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - name: Install dependencies
+        if: env.LLM_API_KEY != ''
+        run: uv sync --locked
+      - name: Generate benchmark
+        if: env.LLM_API_KEY != ''
+        run: |
+          mkdir -p evals/data
+          uv run python -m evals.generate --out evals/data/release.json --version ${{ github.ref_name }}
+      - name: Run test split
+        if: env.LLM_API_KEY != ''
+        run: uv run python -m evals.run --system tieout --split test --benchmark evals/data/release.json --out evals/results/release.json
+      - name: Upload results and report
+        if: env.LLM_API_KEY != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-report
+          path: |
+            backend/evals/results/release.json
+            backend/evals/results/release.md
+          if-no-files-found: error
+      - name: Mark the report as ready
+        id: report
+        if: env.LLM_API_KEY != ''
+        run: echo "ran=true" >> "$GITHUB_OUTPUT"
+
+  release:
+    needs: [ci, images, eval]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        if: needs.eval.outputs.ran == 'true'
+        with:
+          name: eval-report
+          path: eval-report
+      - name: Write the release notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" -f tag_name="$GITHUB_REF_NAME" -q .body > generated.md
+          if [ -f CHANGELOG.md ]; then
+            awk -v version="$version" '
+              $0 ~ ("^## \\[?" version "\\]?( |$)") { keep = 1; next }
+              /^## / { keep = 0 }
+              keep
+            ' CHANGELOG.md > changelog.md
+          fi
+          if [ -s changelog.md ]; then
+            cat changelog.md > notes.md
+            echo >> notes.md
+          else
+            : > notes.md
+          fi
+          cat generated.md >> notes.md
+      - name: Create the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVAL_RAN: ${{ needs.eval.outputs.ran }}
+        run: |
+          prerelease=false
+          case "$GITHUB_REF_NAME" in
+            *-*) prerelease=true ;;
+          esac
+          assets=""
+          if [ "$EVAL_RAN" = "true" ]; then
+            assets="eval-report/release.json eval-report/release.md"
+          fi
+          gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes-file notes.md --prerelease="$prerelease" $assets
+
+  deploy:
+    needs: release
+    runs-on: ubuntu-latest
+    environment: production
+    concurrency:
+      group: production-deploy
+      cancel-in-progress: false
+    permissions:
+      contents: read
+    env:
+      DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+      DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+      DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+      PUBLIC_URL: ${{ vars.PUBLIC_URL }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Set up ssh
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf 'Host deploy\n  HostName %s\n  User %s\n  IdentityFile ~/.ssh/deploy_key\n' "$DEPLOY_HOST" "$DEPLOY_USER" > ~/.ssh/config
+          ssh-keyscan -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts
+      - name: Read the tag running now
+        id: current
+        run: echo "tag=$(ssh deploy 'cat /opt/tieout/.current_tag 2>/dev/null || true')" >> "$GITHUB_OUTPUT"
+      - name: Deploy the tag
+        run: |
+          git archive HEAD | ssh deploy 'mkdir -p /opt/tieout && tar -x -f - -C /opt/tieout'
+          ssh deploy "sh /opt/tieout/infra/deploy.sh '$GITHUB_REF_NAME'"
+      - name: Smoke check the live site
+        run: sh infra/smoke.sh "$PUBLIC_URL"
+      - name: Roll back to the previous tag
+        if: failure() && steps.current.outputs.tag != ''
+        env:
+          PREVIOUS_TAG: ${{ steps.current.outputs.tag }}
+        run: |
+          git archive "$PREVIOUS_TAG" | ssh deploy 'mkdir -p /opt/tieout && tar -x -f - -C /opt/tieout'
+          ssh deploy "sh /opt/tieout/infra/deploy.sh '$PREVIOUS_TAG'"
