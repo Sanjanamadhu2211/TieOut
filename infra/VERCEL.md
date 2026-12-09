@@ -29,12 +29,13 @@ Set these in Project Settings, Environment Variables. Names come from `backend/a
 | Variable | Required | Notes |
 | --- | --- | --- |
 | `DATABASE_URL` | yes | Injected by Neon. Do not copy it by hand. |
-| `LLM_BASE_URL` | yes | OpenAI-compatible base URL. |
+| `LLM_BASE_URL` | yes | OpenAI-compatible base URL. For OpenRouter: `https://openrouter.ai/api/v1`. |
 | `LLM_API_KEY` | yes | Mark as Sensitive. |
 | `LLM_MODEL` | yes | Model name at that endpoint. |
-| `LLM_INPUT_PRICE_PER_MILLION` | yes | USD per million input tokens, used for the spend cap. |
+| `LLM_INPUT_PRICE_PER_MILLION` | yes | USD per million input tokens, used for the spend cap. Set `0` for a `:free` model. |
 | `LLM_OUTPUT_PRICE_PER_MILLION` | yes | USD per million output tokens. |
 | `DAILY_SPEND_CAP` | no | Default `1.0` USD per UTC day. |
+| `DAILY_QUESTION_CAP` | no | Default `200` questions per UTC day. Free models cost nothing, so this is the cap that matters. |
 | `RATE_LIMIT_PER_MINUTE` | no | Default `10`. Per instance only, so weak on Vercel. |
 | `LLM_CACHE_DIR` | yes on Vercel | Set to `/tmp/llm-cache`. The function filesystem is read-only except `/tmp`. |
 | `FASTEMBED_CACHE_PATH` | yes on Vercel | Set to `/tmp/fastembed`. Models download at first use. |
