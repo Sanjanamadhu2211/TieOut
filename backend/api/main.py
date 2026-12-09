@@ -59,15 +59,12 @@ class RateLimiter:
 
     def retry_after(self, key: str, limit: int) -> float | None:
         now = self.clock()
-        bucket = self.hits.setdefault(key, deque())
         cutoff = now - self.window_seconds
-        while bucket and bucket[0] <= cutoff:
-            bucket.popleft()
-        if not bucket:
-            del self.hits[key]
-            bucket = self.hits.setdefault(key, deque())
         if len(self.hits) > 10_000:
             self._sweep(cutoff)
+        bucket = self.hits.setdefault(key, deque())
+        while bucket and bucket[0] <= cutoff:
+            bucket.popleft()
         if limit <= 0:
             return self.window_seconds
         if len(bucket) >= limit:

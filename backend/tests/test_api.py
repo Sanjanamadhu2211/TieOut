@@ -323,6 +323,15 @@ def test_too_large_body() -> None:
     assert response.json() == {"error": "too_large"}
 
 
+def test_rate_limit_counts_a_new_client_when_the_table_is_full() -> None:
+    now = [1000.0]
+    limiter = RateLimiter(window_seconds=60.0, clock=lambda: now[0])
+    for index in range(10_001):
+        assert limiter.retry_after(f"client-{index}", 1) is None
+    assert limiter.retry_after("newcomer", 1) is None
+    assert limiter.retry_after("newcomer", 1) is not None
+
+
 def test_rate_limit_window_and_forwarded_for_ignored() -> None:
     now = [1000.0]
     limiter = RateLimiter(window_seconds=60.0, clock=lambda: now[0])
