@@ -33,7 +33,14 @@ ALLOWED = re.compile(
     rf"|\d{{1,2}} {MONTH} 20\d{{2}}"
     rf"|{MONTH} \d{{1,2}},? 20\d{{2}}"
     rf"|{MONTH} 20\d{{2}}"
-    r")\b"
+    r")\b",
+    re.ASCII,
+)
+# A figure spelled out needs one of these; the server writes units itself.
+NUMBER_WORDS = re.compile(
+    r"\b(?:hundred|thousand|lakh|lac|crore|million|billion|trillion"
+    r"|percent|per cent)s?\b",
+    re.IGNORECASE,
 )
 
 LABELS: tuple[tuple[str, FailureKind], ...] = (
@@ -120,7 +127,9 @@ def _draft_failures(draft: Draft, known: set[str]) -> list[Failure]:
             )
 
     rest = ALLOWED.sub(" ", PLACEHOLDER.sub(" ", draft.text))
-    leaks = re.findall(r"\S*\d\S*", rest)
+    # isnumeric also catches superscript, circled and Roman numerals.
+    leaks = [word for word in rest.split() if any(c.isnumeric() for c in word)]
+    leaks += NUMBER_WORDS.findall(rest)
     if leaks:
         failures.append(
             Failure(

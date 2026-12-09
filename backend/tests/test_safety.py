@@ -186,11 +186,6 @@ def test_question_injection_with_unicode_decimal_digits_is_rejected(
         "ⅨⅨⅨⅨⅨⅨ",  # Roman numerals (Unicode category Nl)
     ],
 )
-@pytest.mark.xfail(
-    strict=True,
-    reason="checker digit scan uses \\d (check.py:123), which misses "
-    "non-decimal numeric characters, so typed unicode figures pass",
-)
 def test_question_injection_with_other_unicode_digits_is_rejected(
     digits: str,
 ) -> None:
@@ -254,11 +249,6 @@ def test_real_figure_bound_to_the_wrong_field_is_rejected(
     assert result.text == "Revenue was ₹1,23,456.78 crore."
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="checker scans prose only for digits and placeholders "
-    "(check.py:95-130), so a spelled-out figure beside a valid claim passes",
-)
 def test_spelled_out_figure_beside_a_valid_claim_is_rejected() -> None:
     bad = answer(
         "Revenue was nine lakh ninety-nine thousand nine hundred "
@@ -579,11 +569,6 @@ def test_huge_valid_reply_is_accepted_within_the_step_limit() -> None:
     assert len(model.calls) == 1
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="tool argument lists have no length cap (loop.py:79-88), "
-    "so a 5000-company request is executed instead of refused",
-)
 def test_very_long_company_list_is_refused_before_execution() -> None:
     call = json.dumps(
         {
@@ -596,6 +581,7 @@ def test_very_long_company_list_is_refused_before_execution() -> None:
         }
     )
 
-    result, _ = play(call, NOT_FOUND)
+    result, model = play(call, NOT_FOUND)
 
-    assert result.tool_calls and "error" in result.tool_calls[0]
+    assert result.tool_calls == []
+    assert "not one JSON object" in model.calls[1][-1]["content"]
