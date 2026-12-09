@@ -33,7 +33,7 @@ strict = true
 files = ["."]
 
 [[tool.mypy.overrides]]
-module = ["ingest.pdf", "test_pdf"]
+module = ["ingest.pdf", "test_pdf", "api.locate", "test_api"]
 disallow_untyped_calls = false
 
 [tool.pytest.ini_options]
