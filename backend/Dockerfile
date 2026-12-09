@@ -26,6 +26,8 @@ RUN useradd --create-home --uid 1000 app
 WORKDIR /app
 
 COPY --from=builder --chown=app:app /app /app
+# The model reply cache lives in /app/.cache, and /app itself is owned by root.
+RUN mkdir /app/.cache && chown app:app /app/.cache
 
 ENV PATH="/app/.venv/bin:$PATH" FASTEMBED_CACHE_PATH="/home/app/.cache/fastembed"
 
