@@ -1,7 +1,7 @@
 import json
 import time
 from dataclasses import dataclass
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import ROUND_HALF_UP, Decimal, localcontext
 from typing import Any, Literal, Protocol
 
 from pydantic import BaseModel, ConfigDict, TypeAdapter
@@ -301,7 +301,7 @@ def _figure(item: Evidence) -> dict[str, str]:
     if item.unit == "INR":
         value = value / SCALES["crore"]
     elif item.unit in ("percent", "times"):
-        value = value.quantize(CENT, rounding=ROUND_HALF_UP)
+        value = _rounded(value)
     return {
         "id": item.id,
         "company": item.company,
@@ -312,6 +312,12 @@ def _figure(item: Evidence) -> dict[str, str]:
         "scale": _scale(item.unit),
         "value": format(value, "f"),
     }
+
+
+def _rounded(value: Decimal) -> Decimal:
+    with localcontext() as ctx:
+        ctx.prec = max(28, value.adjusted() + 4) if value.is_finite() else 28
+        return value.quantize(CENT, rounding=ROUND_HALF_UP)
 
 
 def _passage(passage: Passage) -> dict[str, Any]:

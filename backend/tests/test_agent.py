@@ -138,6 +138,29 @@ class FlakyToolbox(FakeToolbox):
         return super().search_docs(query, company)
 
 
+class HugePercentToolbox(FakeToolbox):
+    def get_facts(
+        self,
+        companies: list[str],
+        metrics: list[str],
+        periods: list[str] | None = None,
+        basis: str = "consolidated",
+    ) -> list[Evidence]:
+        item = Evidence(
+            id="k1",
+            company="TCS",
+            metric="revenue_from_operations",
+            period="FY2026",
+            basis="consolidated",
+            value=Decimal("1e30"),
+            unit="percent",
+            tolerance=Decimal("0.05"),
+            documents=("tcs-2026.pdf",),
+        )
+        self.evidence[item.id] = item
+        return [item]
+
+
 class Scripted:
     def __init__(self, *replies: str, tokens: int = 1) -> None:
         self.replies = iter(replies)
@@ -332,6 +355,24 @@ def test_tool_failure_rolls_back_and_is_sent_back() -> None:
     assert result.tool_calls[0]["error"] == "db exploded"
     assert "error" not in result.tool_calls[1]
     assert model.calls[1][-1]["content"] == "Error: db exploded"
+
+
+def test_huge_percent_is_answered() -> None:
+    model = Scripted(
+        FACTS,
+        answer(
+            "Grew {c1}.",
+            [claim("c1", "k1", "1e30", "FY2026", unit="percent")],
+            ["c1"],
+        ),
+    )
+
+    result = run(
+        Session(), model, "How much did revenue grow?", HugePercentToolbox(Session())
+    )
+
+    assert result.verdict == "answered"
+    assert result.text == f"Grew {Decimal('1e30'):f}.00%."
 
 
 def test_step_limit_is_unverified() -> None:

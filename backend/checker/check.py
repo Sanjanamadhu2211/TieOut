@@ -206,15 +206,21 @@ def format_value(value: Decimal, unit: Unit, scale: str) -> str:
     return f"{_fixed(value)}x"
 
 
+def _rounded(amount: Decimal) -> Decimal:
+    with localcontext() as ctx:
+        ctx.prec = max(28, amount.adjusted() + 4) if amount.is_finite() else 28
+        return amount.quantize(CENT, rounding=ROUND_HALF_UP)
+
+
 def _rupees(amount: Decimal) -> str:
-    rounded = amount.quantize(CENT, rounding=ROUND_HALF_UP)
+    rounded = _rounded(amount)
     whole, _, cents = f"{abs(rounded):f}".partition(".")
     sign = "-" if rounded < 0 else ""
     return f"{sign}₹{_group_indian(whole)}.{cents}"
 
 
 def _fixed(value: Decimal) -> str:
-    return f"{value.quantize(CENT, rounding=ROUND_HALF_UP):f}"
+    return f"{_rounded(value):f}"
 
 
 def _group_indian(whole: str) -> str:
