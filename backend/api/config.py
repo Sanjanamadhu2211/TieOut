@@ -1,4 +1,4 @@
-from pydantic import SecretStr
+from pydantic import SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -17,8 +17,19 @@ class Settings(BaseSettings):
     # tracing turns on with OTEL_EXPORTER_OTLP_ENDPOINT and
     # OTEL_EXPORTER_OTLP_HEADERS; unset means nothing is exported
     data_dir: str = "data"
+    # The function filesystem is read-only on Vercel; point this at /tmp there.
+    llm_cache_dir: str = ".cache/llm"
     rate_limit_per_minute: int = 10
     daily_spend_cap: float = 1.0
+
+    @field_validator("database_url")
+    @classmethod
+    def use_psycopg_driver(cls, value: str | None) -> str | None:
+        # Marketplace providers such as Neon inject postgres:// or postgresql://
+        scheme, separator, rest = (value or "").partition("://")
+        if scheme in ("postgres", "postgresql"):
+            return f"postgresql+psycopg{separator}{rest}"
+        return value
 
 
 settings = Settings()

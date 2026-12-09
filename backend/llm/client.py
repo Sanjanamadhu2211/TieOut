@@ -15,7 +15,6 @@ from api.config import settings as app_settings
 
 logger = logging.getLogger(__name__)
 
-CACHE_DIR = Path(".cache/llm")
 RETRY_STATUSES = frozenset({429, 500, 502, 503, 504})
 RETRIES = 2
 TIMEOUT_SECONDS = 60.0
@@ -40,13 +39,13 @@ class LLMClient:
         self,
         config: Settings = app_settings,
         *,
-        cache_dir: Path = CACHE_DIR,
+        cache_dir: Path | None = None,
         offline: bool = False,
         backoff: float = 1.0,
         transport: httpx.BaseTransport | None = None,
     ) -> None:
         self.config = config
-        self.cache_dir = cache_dir
+        self.cache_dir = cache_dir or Path(config.llm_cache_dir)
         self.offline = offline
         self.backoff = backoff
         self.transport = transport
