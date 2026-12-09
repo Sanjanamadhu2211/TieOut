@@ -120,6 +120,17 @@ class Toolbox:
             if len({getattr(item, field) for item in operands}) > 1:
                 raise ToolError(f"The inputs of {op} differ in {field}.")
 
+        # A swapped pair would give a believable change with the wrong sign and period.
+        if op in ("percent_change", "difference"):
+            first, second = (_chronology(item.period) for item in operands)
+            if first[0] != second[0] or first >= second:
+                raise ToolError(
+                    f"{op} needs the earlier period first, then a later one "
+                    "of the same length."
+                )
+        elif len(set(inputs)) != len(inputs):
+            raise ToolError(f"The inputs of {op} must be different figures.")
+
         if op == "percent_change":
             old, new = operands
             if old.value <= 0:
@@ -194,6 +205,11 @@ class Toolbox:
                 "use only ids returned by earlier calls."
             )
         return found
+
+
+def _chronology(period: str) -> tuple[bool, int, str]:
+    quarter, year = period.split("FY")
+    return bool(quarter), int(year), quarter
 
 
 def _tolerance(decimals: str | None) -> Decimal:

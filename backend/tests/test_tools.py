@@ -79,10 +79,34 @@ def test_percent_change_compares_new_with_old(toolbox: Toolbox) -> None:
 
 
 def test_percent_change_needs_a_positive_old_value(toolbox: Toolbox) -> None:
-    store(toolbox, figure("f1", "0"), figure("f2", "150"))
+    store(toolbox, figure("f1", "0", period="FY2025"), figure("f2", "150"))
 
     with pytest.raises(ToolError, match="positive"):
         toolbox.calculate("percent_change", ["f1", "f2"])
+
+
+@pytest.mark.parametrize(
+    ("first", "second"),
+    [("FY2026", "FY2025"), ("FY2026", "FY2026"), ("Q4FY2025", "FY2026")],
+)
+def test_changes_need_the_earlier_period_first(
+    toolbox: Toolbox, first: str, second: str
+) -> None:
+    store(
+        toolbox,
+        figure("f1", "100", period=first),
+        figure("f2", "150", period=second),
+    )
+
+    with pytest.raises(ToolError, match="earlier period first"):
+        toolbox.calculate("percent_change", ["f1", "f2"])
+
+
+def test_sum_rejects_a_repeated_figure(toolbox: Toolbox) -> None:
+    store(toolbox, figure("f1", "100"))
+
+    with pytest.raises(ToolError, match="different"):
+        toolbox.calculate("sum", ["f1", "f1"])
 
 
 def test_difference_adds_tolerances(toolbox: Toolbox) -> None:
