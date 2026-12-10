@@ -1,3 +1,4 @@
+import hmac
 import json
 import logging
 import math
@@ -18,11 +19,12 @@ from sqlalchemy.orm import Session
 from agent import cache, loop, router
 from agent.loop import Model, Result
 from agent.tracing import setup_tracing
+from alerts.job import ingest_and_alert
 from api.config import Settings, settings
 from api.locate import filed_facts, locate
 from checker.check import PLACEHOLDER, format_value
 from checker.evidence import Evidence
-from db.models import Answer, Document
+from db.models import Alert, Answer, Company, Document
 from ingest.pdf import embed
 from llm.client import LLMClient
 
@@ -30,6 +32,7 @@ logger = logging.getLogger(__name__)
 
 MAX_BODY_BYTES = 4096
 MAX_QUESTION_CHARS = 500
+MAX_ALERTS = 100
 WINDOW_SECONDS = 60.0
 
 app = FastAPI(title="TieOut")
@@ -45,6 +48,12 @@ class Runner(Protocol):
         on_step: Callable[[str], None] | None = None,
         max_steps: int = loop.MAX_STEPS,
     ) -> Result: ...
+
+
+class AlertRunner(Protocol):
+    def __call__(
+        self, cfg: Settings, factory: Callable[[], Session]
+    ) -> dict[str, int]: ...
 
 
 class RateLimiter:
@@ -126,9 +135,62 @@ def get_session_factory(
     return lambda: Session(engine)
 
 
+def get_alert_runner() -> AlertRunner:
+    def run_alerts(cfg: Settings, factory: Callable[[], Session]) -> dict[str, int]:
+        return ingest_and_alert(
+            factory,
+            Path(cfg.data_dir),
+            cfg.alert_jump_percent,
+            cfg.alert_batch_size,
+            datetime.now(UTC).date(),
+        )
+
+    return run_alerts
+
+
 @app.get("/healthz")
 def healthz() -> dict[str, str]:
     return {"status": "ok"}
+
+
+@app.get("/internal/ingest-and-alert")
+def ingest_and_alert_job(
+    request: Request,
+    cfg: Annotated[Settings, Depends(get_settings)],
+    factory: Annotated[Callable[[], Session] | None, Depends(get_session_factory)],
+    run: Annotated[AlertRunner, Depends(get_alert_runner)],
+) -> Any:
+    if cfg.cron_secret is None or factory is None:
+        return JSONResponse({"error": "not_configured"}, status_code=503)
+    expected = f"Bearer {cfg.cron_secret.get_secret_value()}".encode()
+    given = request.headers.get("authorization", "").encode()
+    if not hmac.compare_digest(given, expected):
+        return JSONResponse({"error": "unauthorized"}, status_code=401)
+    return run(cfg, factory)
+
+
+@app.get("/alerts")
+def list_alerts(
+    factory: Annotated[Callable[[], Session] | None, Depends(get_session_factory)],
+    company: str | None = None,
+    limit: int = 20,
+) -> Any:
+    if factory is None:
+        return JSONResponse({"error": "not_configured"}, status_code=503)
+    statement = select(Alert, Company.symbol).join(
+        Company, Company.id == Alert.company_id
+    )
+    if company is not None:
+        statement = statement.where(Company.symbol == company)
+    statement = statement.order_by(Alert.created_at.desc(), Alert.id.desc()).limit(
+        min(max(limit, 1), MAX_ALERTS)
+    )
+    session = factory()
+    try:
+        rows = session.execute(statement).all()
+    finally:
+        session.close()
+    return {"alerts": [_alert_row(alert, symbol) for alert, symbol in rows]}
 
 
 @app.post("/ask")
@@ -424,6 +486,18 @@ def _pdf_path(
     if not path.is_relative_to(root) or not path.is_file():
         return None
     return path
+
+
+def _alert_row(alert: Alert, company: str) -> dict[str, Any]:
+    return {
+        "id": alert.id,
+        "company": company,
+        "kind": alert.kind,
+        "metric": alert.metric,
+        "period": alert.period,
+        "created_at": alert.created_at.isoformat(),
+        "payload": alert.payload,
+    }
 
 
 def _frame(event: str, data: dict[str, Any]) -> str:

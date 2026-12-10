@@ -29,6 +29,12 @@ class Settings(BaseSettings):
     semantic_cache_threshold: float = 0.95
     # Directory with model.onnx and tokenizer.json; unset keeps the bundled re-ranker.
     reranker_model: str | None = None
+    # Bearer token Vercel Cron sends to /internal/ingest-and-alert.
+    cron_secret: SecretStr | None = None
+    # A metric moving more than this percent between comparable periods raises an alert.
+    alert_jump_percent: float = 25.0
+    # Companies the alert job processes per cron call, to fit the function time limit.
+    alert_batch_size: int = 5
 
     @field_validator("database_url")
     @classmethod

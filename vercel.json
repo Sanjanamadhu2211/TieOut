@@ -28,5 +28,8 @@
   "rewrites": [
     { "source": "/api/(.*)", "destination": { "service": "backend" } },
     { "source": "/(.*)", "destination": { "service": "frontend" } }
+  ],
+  "crons": [
+    { "path": "/api/internal/ingest-and-alert", "schedule": "0 5 * * *" }
   ]
 }
