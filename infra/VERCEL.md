@@ -36,6 +36,7 @@ Set these in Project Settings, Environment Variables. Names come from `backend/a
 | `LLM_OUTPUT_PRICE_PER_MILLION` | yes | USD per million output tokens. |
 | `DAILY_SPEND_CAP` | no | Default `1.0` USD per UTC day. |
 | `DAILY_QUESTION_CAP` | no | Default `200` questions per UTC day. Free models cost nothing, so this is the cap that matters. |
+| `CRON_SECRET` | yes for alerts | Bearer secret for the daily `/api/internal/ingest-and-alert` cron. Without it the endpoint returns 503. |
 | `RATE_LIMIT_PER_MINUTE` | no | Default `10`. Per instance only, so weak on Vercel. |
 | `LLM_CACHE_DIR` | yes on Vercel | Set to `/tmp/llm-cache`. The function filesystem is read-only except `/tmp`. |
 | `FASTEMBED_CACHE_PATH` | yes on Vercel | Set to `/tmp/fastembed`. Models download at first use. |
