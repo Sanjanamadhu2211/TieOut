@@ -1,0 +1,51 @@
+# Copy to terraform.tfvars (gitignored) and fill in. Never commit real values.
+
+project_name      = "tieout"
+github_repo       = "Sanjanamadhu2211/TieOut"
+production_branch = "main"
+# team_id         = "team_xxxxxxxx"
+# framework       = "..."   # see README
+# domain          = "tieout.example.com"
+
+environment = {
+  LLM_BASE_URL = {
+    value     = "https://openrouter.ai/api/v1"
+    sensitive = false
+  }
+  LLM_API_KEY = {
+    value     = "replace-me"
+    sensitive = true
+  }
+  LLM_MODEL = {
+    value     = "replace-me"
+    sensitive = false
+  }
+  LLM_INPUT_PRICE_PER_MILLION = {
+    value     = "0"
+    sensitive = false
+  }
+  LLM_OUTPUT_PRICE_PER_MILLION = {
+    value     = "0"
+    sensitive = false
+  }
+  DAILY_SPEND_CAP = {
+    value     = "1.0"
+    sensitive = false
+  }
+  DAILY_QUESTION_CAP = {
+    value     = "200"
+    sensitive = false
+  }
+  RATE_LIMIT_PER_MINUTE = {
+    value     = "10"
+    sensitive = false
+  }
+  LLM_CACHE_DIR = {
+    value     = "/tmp/llm-cache"
+    sensitive = false
+  }
+  FASTEMBED_CACHE_PATH = {
+    value     = "/tmp/fastembed"
+    sensitive = false
+  }
+}
