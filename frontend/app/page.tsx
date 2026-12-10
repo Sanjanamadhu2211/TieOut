@@ -1,3 +1,4 @@
+import Link from "next/link";
 import Ask from "./ask";
 
 async function isBackendHealthy() {
@@ -33,6 +34,9 @@ export default async function Home() {
             backend unavailable
           </p>
         ) : null}
+        <p>
+          <Link href="/alerts">Change alerts</Link>
+        </p>
       </header>
       <Ask />
     </main>
