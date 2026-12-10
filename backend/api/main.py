@@ -15,7 +15,7 @@ from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from sqlalchemy import Engine, create_engine, func, select
 from sqlalchemy.orm import Session
 
-from agent import loop
+from agent import cache, loop, router
 from agent.loop import Model, Result
 from agent.tracing import setup_tracing
 from api.config import Settings, settings
@@ -23,6 +23,7 @@ from api.locate import filed_facts, locate
 from checker.check import PLACEHOLDER, format_value
 from checker.evidence import Evidence
 from db.models import Answer, Document
+from ingest.pdf import embed
 from llm.client import LLMClient
 
 logger = logging.getLogger(__name__)
@@ -42,6 +43,7 @@ class Runner(Protocol):
         model: Model,
         question: str,
         on_step: Callable[[str], None] | None = None,
+        max_steps: int = loop.MAX_STEPS,
     ) -> Result: ...
 
 
@@ -104,8 +106,9 @@ def get_runner() -> Runner:
         model: Model,
         question: str,
         on_step: Callable[[str], None] | None = None,
+        max_steps: int = loop.MAX_STEPS,
     ) -> Result:
-        return loop.run(session, model, question, on_step=on_step)
+        return loop.run(session, model, question, on_step=on_step, max_steps=max_steps)
 
     return run_agent
 
@@ -171,12 +174,38 @@ async def ask(
     def work() -> None:
         own: Session | None = None
         try:
+            started = time.perf_counter()
             own = factory()
+            route: str | None = None
+            steps = loop.MAX_STEPS
+            if cfg.router_enabled:
+                route, steps = router.route(question)
+            vector = _embed(question) if cfg.semantic_cache_enabled else None
+            cached = _lookup(own, vector, cfg.semantic_cache_threshold)
+            if cached is not None:
+                payload = cached.payload
+                try:
+                    cache.replay(
+                        own,
+                        question,
+                        cached,
+                        route,
+                        (time.perf_counter() - started) * 1000,
+                    )
+                except Exception:
+                    logger.exception("failed to record cache hit")
+                events.put(("answer", payload))
+                return
             result = runner(
-                own, model, question, on_step=lambda tool: events.put(("step", tool))
+                own,
+                model,
+                question,
+                on_step=lambda tool: events.put(("step", tool)),
+                max_steps=steps,
             )
+            answer: Answer | None = None
             try:
-                loop.record(own, question, result)
+                answer = loop.record(own, question, result, route)
             except Exception:
                 logger.exception("failed to record answer")
             try:
@@ -184,6 +213,8 @@ async def ask(
             except Exception:
                 logger.exception("failed to build answer")
                 payload = _answer_payload(result, None, data_dir)
+            if answer is not None and vector is not None:
+                _keep(own, answer, vector, payload)
             events.put(("answer", payload))
         except Exception:
             logger.exception("ask failed")
@@ -226,6 +257,37 @@ def pdf(
     if path is None:
         return JSONResponse({"error": "not_found"}, status_code=404)
     return FileResponse(path, media_type="application/pdf")
+
+
+def _embed(question: str) -> list[float] | None:
+    try:
+        return embed([question])[0]
+    except Exception:
+        logger.exception("could not embed the question")
+        return None
+
+
+def _lookup(
+    session: Session, vector: list[float] | None, threshold: float
+) -> Answer | None:
+    if vector is None:
+        return None
+    try:
+        return cache.find(session, vector, threshold)
+    except Exception:
+        session.rollback()
+        logger.exception("semantic cache lookup failed")
+        return None
+
+
+def _keep(
+    session: Session, answer: Answer, vector: list[float], payload: dict[str, Any]
+) -> None:
+    try:
+        cache.store(session, answer, vector, payload)
+    except Exception:
+        session.rollback()
+        logger.exception("failed to cache answer")
 
 
 def _configured(cfg: Settings) -> bool:

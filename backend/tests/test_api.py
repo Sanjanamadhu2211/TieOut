@@ -151,6 +151,7 @@ class FakeRunner:
         self.steps = steps
         self.delay = delay
         self.calls: list[str] = []
+        self.budgets: list[int] = []
 
     def __call__(
         self,
@@ -158,8 +159,10 @@ class FakeRunner:
         model: Model,
         question: str,
         on_step: Callable[[str], None] | None = None,
+        max_steps: int = 10,
     ) -> Result:
         self.calls.append(question)
+        self.budgets.append(max_steps)
         for step in self.steps:
             if on_step is not None:
                 on_step(step)
@@ -276,6 +279,21 @@ def events(text: str) -> list[tuple[str, dict[str, Any]]]:
         elif line.startswith("data: "):
             found.append((name, json.loads(line.removeprefix("data: "))))
     return found
+
+
+def test_router_gives_simple_questions_fewer_steps() -> None:
+    runner = FakeRunner(simple_result("not_found", "x"))
+    with make_client(runner, make_settings(router_enabled=True)) as client:
+        client.post("/ask", json={"question": "What was TCS revenue in FY2026?"})
+        client.post("/ask", json={"question": "How did TCS revenue grow in FY2026?"})
+    assert runner.budgets == [4, 10]
+
+
+def test_router_off_keeps_the_default_budget() -> None:
+    runner = FakeRunner(simple_result("not_found", "x"))
+    with make_client(runner) as client:
+        client.post("/ask", json={"question": "What was TCS revenue in FY2026?"})
+    assert runner.budgets == [10]
 
 
 def test_healthz() -> None:
