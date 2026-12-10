@@ -139,12 +139,13 @@ def run(
     question: str,
     toolbox: Toolbox | None = None,
     on_step: Callable[[str], None] | None = None,
+    max_steps: int = MAX_STEPS,
 ) -> Result:
     # the ask span starts here, in the worker thread, so its children nest
     with tracer.start_as_current_span(
         "ask", record_exception=False, set_status_on_exception=False
     ) as span:
-        result = _run(session, model, question, toolbox, on_step)
+        result = _run(session, model, question, toolbox, on_step, max_steps)
         span.set_attributes(
             {
                 "verdict": result.verdict,
@@ -161,8 +162,9 @@ def _run(
     session: Session,
     model: Model,
     question: str,
-    toolbox: Toolbox | None = None,
-    on_step: Callable[[str], None] | None = None,
+    toolbox: Toolbox | None,
+    on_step: Callable[[str], None] | None,
+    max_steps: int,
 ) -> Result:
     toolbox = Toolbox(session) if toolbox is None else toolbox
     messages = [
@@ -178,7 +180,7 @@ def _run(
     cost = 0.0
     latency_ms = 0.0
 
-    for _ in range(MAX_STEPS):
+    for _ in range(max_steps):
         with tracer.start_as_current_span(
             "model", record_exception=False, set_status_on_exception=False
         ) as span:
@@ -268,24 +270,27 @@ def _run(
     )
 
 
-def record(session: Session, question: str, result: Result) -> None:
+def record(
+    session: Session, question: str, result: Result, route: str | None = None
+) -> Answer:
     claims = (
         []
         if result.draft is None
         else [claim.model_dump(mode="json") for claim in result.draft.claims]
     )
-    session.add(
-        Answer(
-            question=question,
-            claims=claims,
-            tool_calls=result.tool_calls,
-            verdict=result.verdict,
-            failure_types=[failure.kind for failure in result.failures],
-            cost=result.cost,
-            latency_ms=result.latency_ms,
-        )
+    answer = Answer(
+        question=question,
+        claims=claims,
+        tool_calls=result.tool_calls,
+        verdict=result.verdict,
+        failure_types=[failure.kind for failure in result.failures],
+        cost=result.cost,
+        latency_ms=result.latency_ms,
+        route=route,
     )
+    session.add(answer)
     session.commit()
+    return answer
 
 
 def _parse(text: str) -> Reply:
