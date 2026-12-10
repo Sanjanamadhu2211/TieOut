@@ -36,3 +36,9 @@ def test_psycopg_url_is_left_alone(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("DATABASE_URL", "postgresql+psycopg://user:pw@db:5432/tieout")
 
     assert Settings().database_url == "postgresql+psycopg://user:pw@db:5432/tieout"
+
+
+def test_reranker_is_off_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("RERANKER_MODEL", raising=False)
+
+    assert Settings().reranker_model is None

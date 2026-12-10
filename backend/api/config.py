@@ -23,6 +23,8 @@ class Settings(BaseSettings):
     daily_spend_cap: float = 1.0
     # free models report no cost, so the spend cap alone would never trip
     daily_question_cap: int = 200
+    # Directory with model.onnx and tokenizer.json; unset keeps the bundled re-ranker.
+    reranker_model: str | None = None
 
     @field_validator("database_url")
     @classmethod

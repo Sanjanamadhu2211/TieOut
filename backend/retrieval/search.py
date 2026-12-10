@@ -1,5 +1,7 @@
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 from functools import cache
+from pathlib import Path
 from typing import Any
 
 from fastembed.rerank.cross_encoder import TextCrossEncoder
@@ -7,8 +9,12 @@ from sqlalchemy import Select, Text, cast, func, select
 from sqlalchemy.dialects.postgresql import TSQUERY
 from sqlalchemy.orm import Session
 
+from api.config import settings
 from db.models import Chunk, Company, Document
 from ingest.pdf import embed
+from retrieval.cross_encoder import OnnxCrossEncoder
+
+Scorer = Callable[[str, list[str]], list[float]]
 
 RERANK_MODEL = "Xenova/ms-marco-MiniLM-L-6-v2"
 FTS_CONFIG = "english"
@@ -38,6 +44,7 @@ def search(
     period: str | None = None,
     section: str | None = None,
     limit: int = 5,
+    rerank: bool = True,
 ) -> list[Passage]:
     if not query.strip():
         return []
@@ -66,9 +73,17 @@ def search(
         rankings.append([passage.chunk_id for passage in found])
 
     candidates = [passages[chunk_id] for chunk_id in fuse(rankings)]
+    if not rerank:
+        return candidates[:limit]
+    return rerank_candidates(query, candidates, _score, limit)
+
+
+def rerank_candidates(
+    query: str, candidates: list[Passage], scorer: Scorer, limit: int
+) -> list[Passage]:
     if not candidates:
         return []
-    scores = _score(query, [passage.text for passage in candidates])
+    scores = scorer(query, [passage.text for passage in candidates])
     scored = sorted(
         (
             replace(passage, score=score)
@@ -93,8 +108,15 @@ def _reranker() -> TextCrossEncoder:
     return TextCrossEncoder(RERANK_MODEL)
 
 
+@cache
+def _onnx_reranker(model_dir: str) -> OnnxCrossEncoder:
+    return OnnxCrossEncoder(Path(model_dir))
+
+
 def _score(query: str, texts: list[str]) -> list[float]:
-    return [float(score) for score in _reranker().rerank(query, texts)]
+    if settings.reranker_model is None:
+        return [float(score) for score in _reranker().rerank(query, texts)]
+    return _onnx_reranker(settings.reranker_model).score(query, texts)
 
 
 def _scoped(
