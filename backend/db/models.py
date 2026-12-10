@@ -28,6 +28,7 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 FACT_BASIS_CHECK = "basis IN ('standalone', 'consolidated')"
 DOCUMENT_BASIS_CHECK = "basis IN ('standalone', 'consolidated', 'unspecified')"
 ANSWER_VERDICT_CHECK = "verdict IN ('answered', 'not_found', 'unverified', 'error')"
+ALERT_KIND_CHECK = "kind IN ('metric_jump', 'new_risk_text')"
 
 
 class Base(DeclarativeBase):
@@ -62,6 +63,9 @@ class Document(Base):
     source_url: Mapped[str] = mapped_column(Text)
     sha256: Mapped[str] = mapped_column(String(64), unique=True)
     revised: Mapped[bool] = mapped_column(Boolean, server_default=false())
+    first_seen_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
 
 
 class Fact(Base):
@@ -133,6 +137,29 @@ class Answer(Base):
     embedding: Mapped[list[float] | None] = mapped_column(Vector(384))
     payload: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     filings_as_of: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class Alert(Base):
+    __tablename__ = "alerts"
+    __table_args__ = (
+        CheckConstraint(ALERT_KIND_CHECK, name="alerts_kind_valid"),
+        UniqueConstraint(
+            "company_id", "dedupe_key", name="alerts_company_dedupe_key_key"
+        ),
+        Index("ix_alerts_company_created", "company_id", "created_at"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    company_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("companies.id"))
+    document_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("documents.id"))
+    kind: Mapped[str] = mapped_column(String(32))
+    metric: Mapped[str | None] = mapped_column(String(64))
+    period: Mapped[str] = mapped_column(String(32))
+    dedupe_key: Mapped[str] = mapped_column(String(255))
+    payload: Mapped[dict[str, Any]] = mapped_column(JSONB)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
