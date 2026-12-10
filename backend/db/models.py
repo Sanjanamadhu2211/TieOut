@@ -127,6 +127,12 @@ class Answer(Base):
     failure_types: Mapped[list[str]] = mapped_column(ARRAY(String(32)))
     cost: Mapped[float] = mapped_column(Float)
     latency_ms: Mapped[float] = mapped_column(Float)
+    route: Mapped[str | None] = mapped_column(String(16))
+    cache_hit: Mapped[bool] = mapped_column(Boolean, server_default=false())
+    # set only on answers that can be served from the cache
+    embedding: Mapped[list[float] | None] = mapped_column(Vector(384))
+    payload: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    filings_as_of: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
