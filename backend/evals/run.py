@@ -10,7 +10,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
 from api.config import settings
-from evals import agent, baseline
+from evals import agent, baseline, reranking
 from evals.report import failure_kinds, load_results, render
 from evals.schema import Benchmark, Question
 from evals.scoring import Answer, score
@@ -30,9 +30,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--offline", action="store_true")
     parser.add_argument("--limit", type=int)
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--rerank-compare", action="store_true")
     args = parser.parse_args(argv)
     if settings.database_url is None:
         parser.error("DATABASE_URL is not set")
+    if args.rerank_compare and args.split != "dev":
+        parser.error("--rerank-compare runs on the dev split")
 
     benchmark = Benchmark.model_validate_json(
         args.benchmark.read_text(encoding="utf-8")
@@ -51,6 +54,9 @@ def main(argv: list[str] | None = None) -> int:
             rows = [
                 _run_one(system, session, client, question) for question in questions
             ]
+            comparison = (
+                reranking.compare(session, questions) if args.rerank_compare else None
+            )
     finally:
         engine.dispose()
 
@@ -66,6 +72,8 @@ def main(argv: list[str] | None = None) -> int:
     out.write_text(json.dumps(results, indent=2), encoding="utf-8")
     pairs = load_results(out)
     report = render(score(pairs), failure_kinds(pairs))
+    if comparison is not None:
+        report += "\n" + comparison
     out.with_suffix(".md").write_text(report, encoding="utf-8")
     print(report, end="")
 
