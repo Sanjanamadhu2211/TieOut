@@ -14,14 +14,14 @@ jobs:
       run:
         working-directory: backend
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v7
         with:
           enable-cache: true
           cache-dependency-glob: backend/uv.lock
       - name: Validate benchmark files
         run: |
-          files=$(find evals/data -type f -name '*.json' 2>/dev/null)
+          files=$(find evals/data -type f -name '*.json' 2>/dev/null || true)
           if [ -z "$files" ]; then
             echo "No benchmark files to validate"
             exit 0

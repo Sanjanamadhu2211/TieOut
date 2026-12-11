@@ -1,9 +1,9 @@
-FROM oven/bun:1.4.0 AS deps
+FROM oven/bun:1.4.5 AS deps
 WORKDIR /app
 COPY package.json bun.lock ./
 RUN bun install --frozen-lockfile
 
-FROM oven/bun:1.4.0 AS build
+FROM oven/bun:1.4.5 AS build
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .

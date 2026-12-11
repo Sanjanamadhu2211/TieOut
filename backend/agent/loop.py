@@ -18,7 +18,7 @@ from ingest.normalize import SCALES
 from llm.client import Completion
 from retrieval.search import Passage
 
-MAX_STEPS = 10
+MAX_STEPS = 6
 MAX_TOKENS = 40_000
 MAX_REJECTIONS = 2
 UNVERIFIED_FIGURES = 5

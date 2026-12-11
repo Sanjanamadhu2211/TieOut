@@ -32,6 +32,7 @@ Set these in Project Settings, Environment Variables. Names come from `backend/a
 | `LLM_BASE_URL` | yes | OpenAI-compatible base URL. For OpenRouter: `https://openrouter.ai/api/v1`. |
 | `LLM_API_KEY` | yes | Mark as Sensitive. |
 | `LLM_MODEL` | yes | Model name at that endpoint. |
+| `LLM_FALLBACK_MODEL` | no | Tried when the main model fails, for example a free model that went away. |
 | `LLM_INPUT_PRICE_PER_MILLION` | yes | USD per million input tokens, used for the spend cap. Set `0` for a `:free` model. |
 | `LLM_OUTPUT_PRICE_PER_MILLION` | yes | USD per million output tokens. |
 | `DAILY_SPEND_CAP` | no | Default `1.0` USD per UTC day. |

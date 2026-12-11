@@ -107,7 +107,7 @@ def test_encrypted_pdf_is_rejected(tmp_path: Path) -> None:
     build(doc)
     doc.save(
         path,
-        encryption=pymupdf.PDF_ENCRYPT_AES_256,  # type: ignore[attr-defined]
+        encryption=pymupdf.PDF_ENCRYPT_AES_256,
         owner_pw="owner",
         user_pw="user",
     )

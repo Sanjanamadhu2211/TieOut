@@ -17,7 +17,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
-from agent.loop import Model, Result
+from agent.loop import MAX_STEPS, Model, Result
 from api.config import Settings
 from api.locate import locate
 from api.main import (
@@ -286,14 +286,14 @@ def test_router_gives_simple_questions_fewer_steps() -> None:
     with make_client(runner, make_settings(router_enabled=True)) as client:
         client.post("/ask", json={"question": "What was TCS revenue in FY2026?"})
         client.post("/ask", json={"question": "How did TCS revenue grow in FY2026?"})
-    assert runner.budgets == [4, 10]
+    assert runner.budgets == [4, MAX_STEPS]
 
 
 def test_router_off_keeps_the_default_budget() -> None:
     runner = FakeRunner(simple_result("not_found", "x"))
     with make_client(runner) as client:
         client.post("/ask", json={"question": "What was TCS revenue in FY2026?"})
-    assert runner.budgets == [10]
+    assert runner.budgets == [MAX_STEPS]
 
 
 def test_healthz() -> None:
