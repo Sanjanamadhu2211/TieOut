@@ -21,7 +21,7 @@ jobs:
           cache-dependency-glob: backend/uv.lock
       - name: Validate benchmark files
         run: |
-          files=$(find evals/data -type f -name '*.json' 2>/dev/null)
+          files=$(find evals/data -type f -name '*.json' 2>/dev/null || true)
           if [ -z "$files" ]; then
             echo "No benchmark files to validate"
             exit 0
