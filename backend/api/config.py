@@ -12,6 +12,8 @@ class Settings(BaseSettings):
     llm_base_url: str | None = None
     llm_api_key: SecretStr | None = None
     llm_model: str | None = None
+    # tried when the main model errors out, e.g. a free model that went away
+    llm_fallback_model: str | None = None
     llm_input_price_per_million: float | None = None
     llm_output_price_per_million: float | None = None
     # tracing turns on with OTEL_EXPORTER_OTLP_ENDPOINT and

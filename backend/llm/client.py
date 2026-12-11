@@ -56,6 +56,18 @@ class LLMClient:
         if base_url is None or model is None:
             raise LLMError("set LLM_BASE_URL and LLM_MODEL to call the model")
 
+        fallback = self.config.llm_fallback_model
+        if fallback is None:
+            return self._complete_with(base_url, model, messages)
+        try:
+            return self._complete_with(base_url, model, messages)
+        except LLMError as error:
+            logger.warning("%s failed (%s), trying %s", model, error, fallback)
+            return self._complete_with(base_url, fallback, messages)
+
+    def _complete_with(
+        self, base_url: str, model: str, messages: list[dict[str, str]]
+    ) -> Completion:
         key = _cache_key(base_url, model, messages)
         cached = self._load(key)
         if cached is not None:

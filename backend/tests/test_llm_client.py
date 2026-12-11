@@ -136,6 +136,28 @@ def test_client_errors_are_not_retried(tmp_path: Path) -> None:
     assert len(requests) == 1
 
 
+def test_fallback_model_answers_when_the_main_one_fails(tmp_path: Path) -> None:
+    transport, requests = replies(httpx.Response(404), ok("ANSWER: 5"))
+
+    completion = client_for(
+        tmp_path, transport, llm_fallback_model="backup-model"
+    ).complete(MESSAGES)
+
+    assert completion.text == "ANSWER: 5"
+    models = [json.loads(request.content)["model"] for request in requests]
+    assert models == ["test-model", "backup-model"]
+
+
+def test_fallback_failure_is_reported(tmp_path: Path) -> None:
+    transport, requests = replies(httpx.Response(404))
+
+    with pytest.raises(LLMError, match="HTTP 404"):
+        client_for(tmp_path, transport, llm_fallback_model="backup-model").complete(
+            MESSAGES
+        )
+    assert len(requests) == 2
+
+
 def test_unexpected_response_shape_is_an_error(tmp_path: Path) -> None:
     transport, _ = replies(httpx.Response(200, json={"error": "nope"}))
 
