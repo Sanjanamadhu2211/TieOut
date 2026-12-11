@@ -23,7 +23,7 @@ jobs:
       LLM_INPUT_PRICE_PER_MILLION: ${{ vars.LLM_INPUT_PRICE_PER_MILLION }}
       LLM_OUTPUT_PRICE_PER_MILLION: ${{ vars.LLM_OUTPUT_PRICE_PER_MILLION }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v7
         with:
           enable-cache: true
