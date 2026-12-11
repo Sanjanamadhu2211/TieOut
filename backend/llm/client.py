@@ -16,7 +16,8 @@ from api.config import settings as app_settings
 logger = logging.getLogger(__name__)
 
 RETRY_STATUSES = frozenset({429, 500, 502, 503, 504})
-RETRIES = 2
+RETRIES = 1
+FALLBACK_STICKS_SECONDS = 120.0
 TIMEOUT_SECONDS = 60.0
 TOKENS_PER_PRICE_UNIT = 1_000_000
 
@@ -49,6 +50,7 @@ class LLMClient:
         self.offline = offline
         self.backoff = backoff
         self.transport = transport
+        self._main_down_until = 0.0
 
     def complete(self, messages: list[dict[str, str]]) -> Completion:
         base_url = self.config.llm_base_url
@@ -59,10 +61,13 @@ class LLMClient:
         fallback = self.config.llm_fallback_model
         if fallback is None:
             return self._complete_with(base_url, model, messages)
+        if time.monotonic() < self._main_down_until:
+            return self._complete_with(base_url, fallback, messages)
         try:
             return self._complete_with(base_url, model, messages)
         except LLMError as error:
             logger.warning("%s failed (%s), trying %s", model, error, fallback)
+            self._main_down_until = time.monotonic() + FALLBACK_STICKS_SECONDS
             return self._complete_with(base_url, fallback, messages)
 
     def _complete_with(
