@@ -23,7 +23,7 @@ jobs:
       LLM_INPUT_PRICE_PER_MILLION: ${{ vars.LLM_INPUT_PRICE_PER_MILLION }}
       LLM_OUTPUT_PRICE_PER_MILLION: ${{ vars.LLM_OUTPUT_PRICE_PER_MILLION }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v7
         with:
           enable-cache: true
@@ -37,7 +37,7 @@ jobs:
         run: uv run python -m evals.run --system tieout --split test --benchmark evals/data/nightly.json --out evals/results/nightly.json
       - name: Upload results and report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: nightly-results
           path: |
