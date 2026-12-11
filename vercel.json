@@ -3,6 +3,7 @@
   "services": {
     "frontend": {
       "root": "frontend",
+      "framework": "nextjs",
       "bindings": [
         {
           "type": "service",
@@ -14,6 +15,7 @@
     },
     "backend": {
       "root": "backend",
+      "framework": "fastapi",
       "entrypoint": "api.main:app",
       "functions": {
         "api/main.py": {
