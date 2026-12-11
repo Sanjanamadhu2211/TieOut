@@ -1,0 +1,39 @@
+# Bring the stack up with this file, then migrate and ingest:
+#   python3 infra/smoke/make_data.py
+#   docker compose -f infra/docker-compose.yml -f infra/docker-compose.smoke.yml up -d --build
+#   docker compose -f infra/docker-compose.yml -f infra/docker-compose.smoke.yml exec backend python -m ingest.cli /data
+# (migrate runs automatically because backend depends on it below.)
+services:
+  migrate:
+    build: ../backend
+    command: ["alembic", "upgrade", "head"]
+    environment:
+      DATABASE_URL: postgresql+psycopg://tieout:${POSTGRES_PASSWORD:-tieout-dev}@db:5432/tieout
+    depends_on:
+      db:
+        condition: service_healthy
+
+  backend:
+    environment:
+      DATA_DIR: /data
+      LLM_BASE_URL: http://fake-llm:8000/v1
+      LLM_API_KEY: fake
+      LLM_MODEL: fake
+      LLM_INPUT_PRICE_PER_MILLION: "0"
+      LLM_OUTPUT_PRICE_PER_MILLION: "0"
+    volumes:
+      - ./smoke/data:/data:ro
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  fake-llm:
+    image: python:3.12-alpine
+    command: ["python", "/smoke/fake_llm.py", "--host", "0.0.0.0", "--port", "8000"]
+    volumes:
+      - ./smoke/fake_llm.py:/smoke/fake_llm.py:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3)"]
+      interval: 2s
+      timeout: 3s
+      retries: 10

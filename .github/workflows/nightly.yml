@@ -1,0 +1,46 @@
+name: Nightly
+
+on:
+  schedule:
+    - cron: "30 18 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  nightly:
+    if: ${{ vars.NIGHTLY_ENABLED == 'true' }}
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      LLM_BASE_URL: ${{ secrets.LLM_BASE_URL }}
+      LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+      LLM_MODEL: ${{ secrets.LLM_MODEL }}
+      LLM_INPUT_PRICE_PER_MILLION: ${{ vars.LLM_INPUT_PRICE_PER_MILLION }}
+      LLM_OUTPUT_PRICE_PER_MILLION: ${{ vars.LLM_OUTPUT_PRICE_PER_MILLION }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - run: uv sync --locked
+      - name: Generate benchmark
+        run: |
+          mkdir -p evals/data
+          uv run python -m evals.generate --out evals/data/nightly.json --version nightly-${{ github.run_id }}
+      - name: Run test split
+        run: uv run python -m evals.run --system tieout --split test --benchmark evals/data/nightly.json --out evals/results/nightly.json
+      - name: Upload results and report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nightly-results
+          path: |
+            backend/evals/results/nightly.json
+            backend/evals/results/nightly.md
+          if-no-files-found: ignore

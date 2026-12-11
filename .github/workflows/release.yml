@@ -1,0 +1,137 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  eval:
+    needs: ci
+    runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      LLM_BASE_URL: ${{ secrets.LLM_BASE_URL }}
+      LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+      LLM_MODEL: ${{ secrets.LLM_MODEL }}
+      LLM_INPUT_PRICE_PER_MILLION: ${{ vars.LLM_INPUT_PRICE_PER_MILLION }}
+      LLM_OUTPUT_PRICE_PER_MILLION: ${{ vars.LLM_OUTPUT_PRICE_PER_MILLION }}
+    defaults:
+      run:
+        working-directory: backend
+    outputs:
+      ran: ${{ steps.report.outputs.ran }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v7
+        if: env.LLM_API_KEY != ''
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - name: Install dependencies
+        if: env.LLM_API_KEY != ''
+        run: uv sync --locked
+      - name: Generate benchmark
+        if: env.LLM_API_KEY != ''
+        run: |
+          mkdir -p evals/data
+          uv run python -m evals.generate --out evals/data/release.json --version ${{ github.ref_name }}
+      - name: Run test split
+        if: env.LLM_API_KEY != ''
+        run: uv run python -m evals.run --system tieout --split test --benchmark evals/data/release.json --out evals/results/release.json
+      - name: Upload results and report
+        if: env.LLM_API_KEY != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-report
+          path: |
+            backend/evals/results/release.json
+            backend/evals/results/release.md
+          if-no-files-found: error
+      - name: Mark the report as ready
+        id: report
+        if: env.LLM_API_KEY != ''
+        run: echo "ran=true" >> "$GITHUB_OUTPUT"
+
+  release:
+    needs: [ci, eval]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        if: needs.eval.outputs.ran == 'true'
+        with:
+          name: eval-report
+          path: eval-report
+      - name: Write the release notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" -f tag_name="$GITHUB_REF_NAME" -q .body > generated.md
+          if [ -f CHANGELOG.md ]; then
+            awk -v version="$version" '
+              $0 ~ ("^## \\[?" version "\\]?( |$)") { keep = 1; next }
+              /^## / { keep = 0 }
+              keep
+            ' CHANGELOG.md > changelog.md
+          fi
+          if [ -s changelog.md ]; then
+            cat changelog.md > notes.md
+            echo >> notes.md
+          else
+            : > notes.md
+          fi
+          cat generated.md >> notes.md
+      - name: Create the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVAL_RAN: ${{ needs.eval.outputs.ran }}
+        run: |
+          prerelease=false
+          case "$GITHUB_REF_NAME" in
+            *-*) prerelease=true ;;
+          esac
+          assets=""
+          if [ "$EVAL_RAN" = "true" ]; then
+            assets="eval-report/release.json eval-report/release.md"
+          fi
+          gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes-file notes.md --prerelease="$prerelease" $assets
+
+  smoke:
+    needs: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production
+    permissions:
+      contents: read
+    env:
+      PUBLIC_URL: ${{ vars.PUBLIC_URL }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Wait for the Vercel deployment
+        run: |
+          : "${PUBLIC_URL:?set the PUBLIC_URL variable on the production environment}"
+          base=${PUBLIC_URL%/}
+          for attempt in $(seq 1 60); do
+            if curl -fsS -o /dev/null --max-time 10 "$base/api/healthz"; then
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::$base/api/healthz did not answer within 10 minutes."
+          exit 1
+      - name: Smoke check the live site
+        run: |
+          sh infra/smoke.sh "$PUBLIC_URL" || {
+            echo "::error::Smoke check failed. Roll back with Vercel Instant Rollback to the previous deployment."
+            exit 1
+          }

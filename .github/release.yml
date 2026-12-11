@@ -1,0 +1,12 @@
+changelog:
+  categories:
+    - title: Features
+      labels: [feature]
+    - title: Fixes
+      labels: [fix]
+    - title: Data
+      labels: [data]
+    - title: Benchmark
+      labels: [benchmark]
+    - title: Infra
+      labels: [infra]
