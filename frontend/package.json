@@ -18,7 +18,7 @@
     "react-pdf": "11.1.0"
   },
   "devDependencies": {
-    "@playwright/test": "1.65.2",
+    "@playwright/test": "1.66.1",
     "@types/node": "^24",
     "@types/react": "^19",
     "@types/react-dom": "^19",
